@@ -1,0 +1,6 @@
+{
+  "name": "خط قرمز: نبرد دوربین",
+  "description": "بازی لیزرتگ واقعیت افزوده با دوربین گوشی در سبک سایبرپانک فارسی با اسلحه‌خانه ماژولار، امواج پهپاد و باس، خنثی‌سازی بمب و تمرین هدف‌گیری.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

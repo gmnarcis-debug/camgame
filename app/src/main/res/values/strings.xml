@@ -1,0 +1,27 @@
+<resources>
+    <string name="app_name">خط قرمز: نبرد دوربین</string>
+    <string name="app_tagline">میدان لیزرتگ واقعیت افزوده</string>
+    <string name="developer_name">تیم نرم افزاری ردلاین سافت البرز</string>
+    <string name="manager_name">مهندس مهدی رضایی</string>
+    <string name="nav_battle">نبرد</string>
+    <string name="nav_armory">اسلحه‌خانه</string>
+    <string name="nav_drops">تجهیزات</string>
+    <string name="nav_tag_card">کارت من</string>
+    <string name="nav_about">درباره ما</string>
+    <string name="press_back_again_exit">برای خروج دوباره دکمه بازگشت را بزنید</string>
+    <string name="about_description">«خط قرمز: نبرد دوربین» یک بازی لیزرتگ واقعیت افزوده (AR) کاملاً ایرانی و فارسی است که اتاق، حیاط یا هر فضای اطراف شما را به یک میدان نبرد تاکتیکی سایبرپانک تبدیل می‌کند.\n\nبا گوشی خود نشانه بگیرید، موج‌های پهپادهای هوشمند و باس‌های زرهی را شکست دهید، بمب‌های سایبری را پیش از انفجار خنثی کنید و با ارتقای ۶ سلاح پیشرفته در اسلحه‌خانه ماژولار (Gunsmith)، پرتوهای لیزر اختصاصی و تجهیزات پرتابی را به سلیقه خود شخصی‌سازی نمایید.\n\nتمام امکانات بازی بدون نیاز به تبلیغات مزاحم و کاملاً آفلاین برای لذت بردن در هر زمان و مکان طراحی شده است.</string>
+    <string name="btn_contact_support">تماس با پشتیبانی</string>
+    <string name="btn_rate_myket">ثبت نظر در مایکت</string>
+    <string name="btn_more_apps">دیگر برنامه‌های ما</string>
+    <string name="support_hint">برای ارسال گزارش یا پیشنهاد، برنامه ایمیل شما باز می‌شود.</string>
+    <string name="error_no_email_app">برنامه ایمیل روی دستگاه شما پیدا نشد.</string>
+    <string name="error_no_browser_app">امکان باز کردن لینک در دستگاه وجود ندارد.</string>
+    <string name="safety_title">راهنمای ایمنی میدان نبرد</string>
+    <string name="safety_body">پیش از شروع نبرد واقعیت افزوده، مطمئن شوید محیط اطراف شما روشن، ایمن و خالی از موانع است. در حین بازی در جای خود ثابت بمانید و فقط گوشی را بچرخانید.</string>
+    <string name="safety_confirm">متوجه شدم، ورود به نبرد</string>
+    <string name="camera_permission_title">دسترسی به دوربین</string>
+    <string name="camera_permission_desc">برای اجرای میدان نبرد واقعی روی محیط اطراف، اجازه استفاده از دوربین را بدهید. همچنین می‌توانید در «میدان مجازی سایبری» بدون دوربین بازی کنید.</string>
+    <string name="camera_grant_btn">اجازه دوربین</string>
+    <string name="virtual_arena_btn">ورود به میدان مجازی</string>
+    <string name="virtual_arena_badge">میدان مجازی سایبری (بدون دوربین)</string>
+</resources>

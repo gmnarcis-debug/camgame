@@ -1,0 +1,382 @@
+package com.example.ui.screens
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Build
+import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material.icons.filled.GpsFixed
+import androidx.compose.material.icons.filled.Lock
+import androidx.compose.material.icons.filled.MonetizationOn
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import com.example.data.PlayerState
+import com.example.model.ArmoryCatalog
+import com.example.model.AttachmentSlot
+import com.example.model.RankInfo
+import com.example.model.WeaponComputedStats
+import com.example.model.WeaponId
+import com.example.ui.components.CyberStatBar
+import com.example.ui.components.GlassCard
+import com.example.ui.components.NeonGradientButton
+import com.example.ui.components.TopResourceBar
+import com.example.ui.theme.CyberVoid
+import com.example.ui.theme.ElectricBlue
+import com.example.ui.theme.NeonAmber
+import com.example.ui.theme.NeonCyan
+import com.example.ui.theme.NeonGreen
+import com.example.ui.theme.TextPrimary
+import com.example.ui.theme.TextSecondary
+import com.example.util.PersianUtils.fa
+
+@Composable
+fun ArmoryScreen(
+    playerState: PlayerState,
+    onEquipPrimary: (WeaponId) -> Unit,
+    onEquipSecondary: (WeaponId) -> Unit,
+    onUnlockWeapon: (WeaponId) -> Unit,
+    onEquipPart: (WeaponId, AttachmentSlot, String) -> Unit,
+    modifier: Modifier = Modifier
+) {
+    var selectedWeapon by remember { mutableStateOf(playerState.primaryWeapon) }
+    var selectedSlot by remember { mutableStateOf(AttachmentSlot.LASER) }
+
+    val isUnlocked = selectedWeapon.id in playerState.unlockedWeapons
+    val isPrimary = playerState.primaryWeapon == selectedWeapon
+    val isSecondary = playerState.secondaryWeapon == selectedWeapon
+    val loadout = playerState.loadoutFor(selectedWeapon)
+    val stats = remember(selectedWeapon, loadout) {
+        WeaponComputedStats.compute(selectedWeapon, loadout, evenFooting = false)
+    }
+    val rank = remember(playerState.xp) { RankInfo.fromXp(playerState.xp) }
+    val slotParts = remember(selectedSlot) { ArmoryCatalog.bySlot(selectedSlot) }
+
+    LazyColumn(
+        modifier = modifier.fillMaxSize(),
+        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 24.dp),
+        verticalArrangement = Arrangement.spacedBy(14.dp)
+    ) {
+        item { TopResourceBar(coins = playerState.coins, level = rank.level) }
+
+        item {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Icon(Icons.Default.Build, null, tint = NeonCyan, modifier = Modifier.size(22.dp))
+                Spacer(modifier = Modifier.width(8.dp))
+                Text(
+                    text = "اسلحه‌خانه و اسلحه‌سازی (Gunsmith)",
+                    style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold),
+                    color = TextPrimary
+                )
+            }
+        }
+
+        // 6-Weapon Horizontal Carousel
+        item {
+            LazyRow(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                items(WeaponId.entries) { weapon ->
+                    val unlocked = weapon.id in playerState.unlockedWeapons
+                    val selected = weapon == selectedWeapon
+                    val badgeText = when {
+                        playerState.primaryWeapon == weapon -> "اصلی"
+                        playerState.secondaryWeapon == weapon -> "فرعی"
+                        !unlocked -> "قفل"
+                        else -> weapon.category.labelFa
+                    }
+                    GlassCard(
+                        borderColor = if (selected) NeonCyan else Color(0x382979FF),
+                        containerColor = if (selected) NeonCyan.copy(alpha = 0.16f) else Color(0xAA0C1D36),
+                        cornerRadius = 16.dp,
+                        onClick = { selectedWeapon = weapon },
+                        modifier = Modifier
+                            .width(136.dp)
+                            .testTag("weapon_card_${weapon.id}")
+                    ) {
+                        Column(modifier = Modifier.padding(12.dp)) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Text(
+                                    text = weapon.code,
+                                    style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
+                                    color = if (selected) NeonCyan else TextSecondary
+                                )
+                                if (!unlocked) {
+                                    Icon(Icons.Default.Lock, "قفل", tint = NeonAmber, modifier = Modifier.size(14.dp))
+                                } else if (playerState.primaryWeapon == weapon || playerState.secondaryWeapon == weapon) {
+                                    Icon(Icons.Default.CheckCircle, "تجهیز شده", tint = NeonGreen, modifier = Modifier.size(14.dp))
+                                }
+                            }
+                            Spacer(modifier = Modifier.height(6.dp))
+                            Text(
+                                text = weapon.titleFa,
+                                style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
+                                color = TextPrimary
+                            )
+                            Spacer(modifier = Modifier.height(2.dp))
+                            Text(
+                                text = badgeText,
+                                style = MaterialTheme.typography.labelSmall,
+                                color = if (!unlocked) NeonAmber else NeonCyan
+                            )
+                        }
+                    }
+                }
+            }
+        }
+
+        // Selected Weapon Preview & Stat Bars
+        item {
+            GlassCard(
+                borderColor = stats.beamColor.copy(alpha = 0.7f),
+                cornerRadius = 22.dp
+            ) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column {
+                            Text(
+                                text = "${selectedWeapon.titleFa}  •  ${selectedWeapon.code}",
+                                style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold),
+                                color = TextPrimary
+                            )
+                            Text(
+                                text = selectedWeapon.category.labelFa,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = stats.beamColor
+                            )
+                        }
+                        Box(
+                            modifier = Modifier
+                                .size(48.dp)
+                                .clip(CircleShape)
+                                .background(stats.beamColor.copy(alpha = 0.16f))
+                                .border(1.5.dp, stats.beamColor, CircleShape),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(Icons.Default.GpsFixed, null, tint = stats.beamColor, modifier = Modifier.size(26.dp))
+                        }
+                    }
+
+                    // Live Laser Beam Preview Strip
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(10.dp)
+                            .clip(CircleShape)
+                            .background(Color(0xFF071324))
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(10.dp)
+                                .clip(CircleShape)
+                                .background(
+                                    Brush.horizontalGradient(
+                                        colors = listOf(Color.Transparent, stats.beamColor, Color.White, stats.beamColor)
+                                    )
+                                )
+                        )
+                    }
+
+                    CyberStatBar("آسیب (Damage)", stats.damage.fa(), stats.damage / 155f, stats.beamColor)
+                    CyberStatBar("دقت (Accuracy)", "${stats.accuracy.fa()}٪", stats.accuracy / 100f, NeonCyan)
+                    CyberStatBar("ظرفیت خشاب", "${stats.magSize.fa()} تیر", stats.magSize / 80f, ElectricBlue)
+                    CyberStatBar("تحرک (Mobility)", "${stats.mobility.fa()}٪", stats.mobility / 100f, NeonGreen)
+
+                    Spacer(modifier = Modifier.height(4.dp))
+
+                    if (!isUnlocked) {
+                        NeonGradientButton(
+                            text = "آزادسازی با ${selectedWeapon.unlockCost.fa()} سکه",
+                            icon = Icons.Default.MonetizationOn,
+                            colors = listOf(NeonAmber, Color(0xFFFF8F00)),
+                            onClick = { onUnlockWeapon(selectedWeapon) },
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .testTag("unlock_weapon_button")
+                        )
+                    } else {
+                        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                            NeonGradientButton(
+                                text = if (isPrimary) "سلاح اصلی فعال" else "انتخاب به عنوان اصلی",
+                                enabled = !isPrimary,
+                                onClick = { onEquipPrimary(selectedWeapon) },
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .testTag("equip_primary_button")
+                            )
+                            if (selectedWeapon.isSecondaryEligible) {
+                                NeonGradientButton(
+                                    text = if (isSecondary) "فرعی فعال" else "انتخاب فرعی",
+                                    enabled = !isSecondary,
+                                    colors = listOf(ElectricBlue, Color(0xFF0052CC)),
+                                    contentColor = TextPrimary,
+                                    onClick = { onEquipSecondary(selectedWeapon) },
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .testTag("equip_secondary_button")
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        // 5-Slot Gunsmith Selector Tabs
+        item {
+            Text(
+                text = "شخصی‌سازی ماژولار (۵ اسلات Gunsmith)",
+                style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+                color = TextPrimary
+            )
+            Spacer(modifier = Modifier.height(8.dp))
+            LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                items(AttachmentSlot.entries) { slot ->
+                    val active = slot == selectedSlot
+                    Box(
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(12.dp))
+                            .background(if (active) NeonCyan else Color(0x990D2240))
+                            .border(1.dp, if (active) NeonCyan else Color(0x4400E5FF), RoundedCornerShape(12.dp))
+                            .clickable { selectedSlot = slot }
+                            .padding(horizontal = 16.dp, vertical = 10.dp)
+                            .testTag("slot_tab_${slot.name.lowercase()}")
+                    ) {
+                        Text(
+                            text = slot.labelFa,
+                            style = MaterialTheme.typography.labelLarge,
+                            color = if (active) CyberVoid else TextPrimary
+                        )
+                    }
+                }
+            }
+        }
+
+        // Attachments list for selected slot
+        items(slotParts, key = { it.id }) { part ->
+            val partUnlocked = part.id in playerState.unlockedParts
+            val partEquipped = loadout.getPartId(selectedSlot) == part.id
+            GlassCard(
+                borderColor = when {
+                    partEquipped -> NeonGreen
+                    partUnlocked -> part.rarity.color.copy(alpha = 0.5f)
+                    else -> Color(0x28FFFFFF)
+                },
+                containerColor = if (partEquipped) NeonGreen.copy(alpha = 0.14f) else Color(0x990C1E38),
+                cornerRadius = 16.dp,
+                onClick = if (partUnlocked && isUnlocked) {
+                    { onEquipPart(selectedWeapon, selectedSlot, part.id) }
+                } else null,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("part_item_${part.id}")
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(14.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(40.dp)
+                            .clip(CircleShape)
+                            .background((part.beamColor ?: part.rarity.color).copy(alpha = 0.25f))
+                            .border(1.5.dp, part.beamColor ?: part.rarity.color, CircleShape),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        if (!partUnlocked) {
+                            Icon(Icons.Default.Lock, "قفل", tint = TextSecondary, modifier = Modifier.size(18.dp))
+                        } else if (partEquipped) {
+                            Icon(Icons.Default.CheckCircle, "فعال", tint = NeonGreen, modifier = Modifier.size(20.dp))
+                        } else {
+                            Box(
+                                modifier = Modifier
+                                    .size(14.dp)
+                                    .clip(CircleShape)
+                                    .background(part.beamColor ?: part.rarity.color)
+                            )
+                        }
+                    }
+                    Spacer(modifier = Modifier.width(12.dp))
+                    Column(modifier = Modifier.weight(1f)) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text(
+                                text = part.nameFa,
+                                style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
+                                color = if (partUnlocked) TextPrimary else TextSecondary
+                            )
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Text(
+                                text = part.rarity.labelFa,
+                                style = MaterialTheme.typography.labelSmall,
+                                color = part.rarity.color
+                            )
+                        }
+                        Text(
+                            text = part.descFa,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = TextSecondary
+                        )
+                    }
+                    Text(
+                        text = when {
+                            partEquipped -> "فعال"
+                            !partUnlocked -> "صندوق"
+                            else -> "نصب"
+                        },
+                        style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
+                        color = when {
+                            partEquipped -> NeonGreen
+                            !partUnlocked -> NeonAmber
+                            else -> NeonCyan
+                        }
+                    )
+                }
+            }
+        }
+    }
+}
