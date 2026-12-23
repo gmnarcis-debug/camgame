@@ -11,21 +11,15 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.onSizeChanged
-import com.example.game.BattleEntity
 import com.example.game.BattleUiState
 import com.example.game.EntityKind
 import com.example.game.ar.SpatialRay
 import com.example.game.ar.SpatialTrackingStatus
 import com.example.game.ar.Vec3
 import com.example.model.GameMode
-import com.example.ui.theme.ElectricBlue
-import com.example.ui.theme.NeonAmber
-import com.example.ui.theme.NeonCyan
-import com.example.ui.theme.NeonGreen
-import com.example.ui.theme.TacticalRed
 import com.example.util.PersianUtils.fa
+import com.google.android.filament.LightManager
 import com.google.ar.core.Anchor
 import com.google.ar.core.Config
 import com.google.ar.core.Frame
@@ -33,30 +27,44 @@ import com.google.ar.core.Plane
 import com.google.ar.core.Session
 import com.google.ar.core.TrackingState
 import dev.romainguy.kotlin.math.Float3
+import dev.romainguy.kotlin.math.Float4
 import io.github.sceneview.ar.ARSceneView
 import io.github.sceneview.rememberEngine
 import io.github.sceneview.rememberMaterialLoader
-import kotlin.math.PI
+import kotlin.math.asin
 import kotlin.math.atan2
 
 /**
- * Controller handle connecting the HUD Fire / Recenter buttons to the live ARCore 3D camera ray.
+ * Mutable bridge so BattleScreen controls (Fire / Throw / Reset / Place Bomb)
+ * can access the latest ARCore 3D camera ray, detected floor height, and Anchor coordinates.
  */
 class ArCoreController {
+    @Volatile
     var latestCameraRay: SpatialRay? = null
+
+    @Volatile
     var latestMuzzleStart: Vec3? = null
-    var arenaOriginWorld: Vec3 = Vec3(0f, 0f, -2.6f)
+
+    @Volatile
+    var arenaOriginWorld: Vec3 = Vec3.ZERO
+
+    @Volatile
     var bombAnchorWorld: Vec3? = null
+
+    @Volatile
+    var detectedFloorWorldY: Float? = null
+
     var requestResetAnchors: (() -> Unit)? = null
     var requestPlaceBombHere: (() -> Unit)? = null
 }
 
 /**
  * Real ARCore + SceneView 4.x 3D viewport featuring:
- * - Horizontal & vertical plane detection
- * - Real-world ARCore Anchor for the Arena origin & Bomb placement
- * - Per-frame 3D camera raycast for target lock & shooting
- * - Procedural 3D cyberpunk geometry (drones, armored heavy drones, boss warship, targets, bomb, laser beams)
+ * - Horizontal & vertical plane detection + real-world Anchor placement
+ * - Detailed procedural PBR + unlit emissive models (drones, heavy gunships, 3-phase boss, targets, bomb)
+ * - Real 3D thrown grenades with spinning canisters, trails, and floor bounces
+ * - Multi-layered 3D explosions, falling wrecks, laser beams, and impact spark bursts
+ * - Dynamic Filament LightNodes for tactical flash beam, flashbang surge, explosions, and muzzle flash
  */
 @Composable
 fun ArCoreBattleViewport(
@@ -69,6 +77,8 @@ fun ArCoreBattleViewport(
 ) {
     val engine = rememberEngine()
     val materialLoader = rememberMaterialLoader(engine)
+    val mats = rememberArMaterials(materialLoader)
+    val charSprites = rememberArCharacterSprites(engine, materialLoader)
 
     var arenaAnchor by remember { mutableStateOf<Anchor?>(null) }
     var bombAnchor by remember { mutableStateOf<Anchor?>(null) }
@@ -80,33 +90,8 @@ fun ArCoreBattleViewport(
     var viewWidthPx by remember { mutableIntStateOf(1080) }
     var viewHeightPx by remember { mutableIntStateOf(1920) }
 
-    // Pre-built reusable PBR Filament materials for smooth FPS on mid-range devices
-    val hullDarkMat = remember(materialLoader) {
-        materialLoader.createColorInstance(Color(0xFF0A1B33), metallic = 0.8f, roughness = 0.32f, reflectance = 0.6f)
-    }
-    val hullHeavyMat = remember(materialLoader) {
-        materialLoader.createColorInstance(Color(0xFF10284A), metallic = 0.85f, roughness = 0.28f, reflectance = 0.65f)
-    }
-    val cyanGlowMat = remember(materialLoader) {
-        materialLoader.createColorInstance(NeonCyan, metallic = 0.1f, roughness = 0.15f, reflectance = 0.9f)
-    }
-    val blueGlowMat = remember(materialLoader) {
-        materialLoader.createColorInstance(ElectricBlue, metallic = 0.2f, roughness = 0.2f, reflectance = 0.85f)
-    }
-    val redGlowMat = remember(materialLoader) {
-        materialLoader.createColorInstance(TacticalRed, metallic = 0.15f, roughness = 0.15f, reflectance = 0.9f)
-    }
-    val amberGlowMat = remember(materialLoader) {
-        materialLoader.createColorInstance(NeonAmber, metallic = 0.2f, roughness = 0.2f, reflectance = 0.85f)
-    }
-    val greenGlowMat = remember(materialLoader) {
-        materialLoader.createColorInstance(NeonGreen, metallic = 0.15f, roughness = 0.18f, reflectance = 0.85f)
-    }
-    val whiteFlashMat = remember(materialLoader) {
-        materialLoader.createColorInstance(Color.White, metallic = 0.0f, roughness = 0.1f, reflectance = 1.0f)
-    }
     val beamMat = remember(materialLoader, uiState.tracerColor) {
-        materialLoader.createColorInstance(uiState.tracerColor, metallic = 0.0f, roughness = 0.1f, reflectance = 1.0f)
+        materialLoader.createUnlitColorInstance(uiState.tracerColor)
     }
 
     LaunchedEffect(controller) {
@@ -143,7 +128,7 @@ fun ArCoreBattleViewport(
         onTrackingFailureChanged = { reason ->
             if (reason != null) {
                 val msg = when (reason.name) {
-                    "INSUFFICIENT_LIGHT" -> "نور محیط کم است؛ فضا را روشن‌تر کنید"
+                    "INSUFFICIENT_LIGHT" -> "نور محیط کم است؛ چراغ تاکتیکی را روشن کنید"
                     "EXCESSIVE_MOTION" -> "گوشی را آرام‌تر حرکت دهید"
                     "INSUFFICIENT_FEATURES" -> "دوربین را به سمت بافت‌های واضح‌تر محیط بگیرید"
                     else -> "در حال تثبیت ردیابی AR..."
@@ -164,10 +149,19 @@ fun ArCoreBattleViewport(
             val nowMs = System.currentTimeMillis()
             lastFrameTimeSec = (frame.timestamp / 1_000_000_000.0).toFloat()
 
-            val trackedPlanes = try {
-                session.getAllTrackables(Plane::class.java).count { it.trackingState == TrackingState.TRACKING }
+            val trackedPlaneList = try {
+                session.getAllTrackables(Plane::class.java).filter { it.trackingState == TrackingState.TRACKING }
             } catch (_: Exception) {
-                0
+                emptyList()
+            }
+            val trackedPlanes = trackedPlaneList.size
+
+            // Track lowest horizontal floor plane for realistic grenade bounces
+            val lowestFloorY = trackedPlaneList
+                .filter { it.type == Plane.Type.HORIZONTAL_UPWARD_FACING }
+                .minOfOrNull { it.centerPose.ty() }
+            if (lowestFloorY != null) {
+                controller.detectedFloorWorldY = lowestFloorY
             }
 
             if (pendingReset && isTracking) {
@@ -186,13 +180,11 @@ fun ArCoreBattleViewport(
                 val ray = SpatialRay.fromCameraPose(camPose)
                 val right = Vec3.rightFromPose(camPose)
                 val up = Vec3.upFromPose(camPose)
-                val muzzleStart = ray.origin + ray.direction * 0.25f + right * 0.10f - up * 0.14f
+                val muzzleStart = ray.origin + ray.direction * 0.28f + right * 0.11f - up * 0.14f
 
                 controller.latestCameraRay = ray
                 controller.latestMuzzleStart = muzzleStart
 
-                // Anchor the ArenaOrigin 0.0m relative to player starting position at stable eye height
-                // so entities orbit in true world coordinates (ready for future Shared Anchor multiplayer).
                 if (arenaAnchor == null && trackingFrames >= 12) {
                     try {
                         arenaAnchor = session.createAnchor(camPose)
@@ -201,7 +193,6 @@ fun ArCoreBattleViewport(
                     }
                 }
 
-                // Place Bomb Anchor directly onto a real detected horizontal surface via ARCore HitTest.
                 if (uiState.mode == GameMode.BOMB_DEFUSAL && bombAnchor == null) {
                     val created = tryCreateBombAnchorFromPlane(
                         session = session,
@@ -248,204 +239,146 @@ fun ArCoreBattleViewport(
             }
         }
     ) {
+        // Key directional rim light so PBR armored hulls show crisp metallic highlights in all rooms
+        LightNode(
+            type = LightManager.Type.DIRECTIONAL,
+            intensity = 42_000f,
+            direction = Float3(0.35f, -0.78f, -0.52f),
+            color = Float4(0.88f, 0.95f, 1.0f, 1.0f)
+        )
+
         val currentArenaAnchor = arenaAnchor
         val currentOriginPos = safePoseVec3(currentArenaAnchor)
         if (currentArenaAnchor != null && currentOriginPos != null) {
             val originPos = currentOriginPos
             AnchorNode(anchor = currentArenaAnchor) {
-                // Render all combat entities anchored inside real 3D space around ArenaOriginAnchor
+                // High-intensity tactical flashlight SPOT light + visible volumetric light cone
+                val camRay = controller.latestCameraRay
+                val camMuzzle = controller.latestMuzzleStart
+                val combinedFlash = (uiState.flashLightIntensity + uiState.flashbangLightIntensity * 1.4f).coerceIn(0f, 1.8f)
+                if (combinedFlash > 0.03f && camRay != null && camMuzzle != null) {
+                    val mLocal = camMuzzle - originPos
+                    val dir = camRay.direction.normalized()
+                    val fDir = Float3(dir.x, dir.y, dir.z)
+                    val fPos = Float3(mLocal.x, mLocal.y, mLocal.z)
+
+                    LightNode(
+                        type = LightManager.Type.SPOT,
+                        intensity = 380_000f * combinedFlash,
+                        position = fPos,
+                        direction = fDir,
+                        color = Float4(1.0f, 0.97f, 0.88f, 1.0f),
+                        apply = {
+                            falloff(13.5f)
+                            spotLightCone(0.28f, 0.68f)
+                        }
+                    )
+
+                    // Visible volumetric flashlight beam cone aligned with camera aim ray
+                    val yawDeg = Math.toDegrees(atan2(dir.x.toDouble(), dir.z.toDouble())).toFloat()
+                    val pitchDeg = -Math.toDegrees(asin(dir.y.coerceIn(-1f, 1f).toDouble())).toFloat()
+                    val coneLen = 2.6f * combinedFlash.coerceAtMost(1.25f)
+                    val coneCenter = fPos + fDir * (coneLen * 0.52f)
+                    SphereNode(
+                        radius = 0.048f * combinedFlash.coerceAtMost(1.3f),
+                        stacks = 6,
+                        slices = 8,
+                        materialInstance = mats.whiteHot,
+                        position = fPos + fDir * 0.06f
+                    )
+                    ConeNode(
+                        radius = 0.58f * combinedFlash.coerceAtMost(1.2f),
+                        height = coneLen,
+                        sideCount = 14,
+                        materialInstance = if (uiState.flashbangLightIntensity > 0.25f) mats.flashConeInner else mats.flashConeOuter,
+                        position = coneCenter,
+                        rotation = Float3(pitchDeg + 90f, yawDeg, 0f)
+                    )
+                }
+
+                // Dynamic explosion / flashbang illumination affecting nearby 3D targets
+                val expLightPos = uiState.explosionLightPos
+                if (expLightPos != null && uiState.explosionLightIntensity > 0.03f) {
+                    val c = uiState.explosionLightColor
+                    LightNode(
+                        type = LightManager.Type.POINT,
+                        intensity = 520_000f * uiState.explosionLightIntensity,
+                        position = Float3(expLightPos.x, expLightPos.y, expLightPos.z),
+                        color = Float4(c.red, c.green, c.blue, 1.0f),
+                        apply = { falloff(10.5f) }
+                    )
+                }
+
+                // Short bright weapon muzzle flash point light
+                if (uiState.muzzleFlashAlpha > 0.12f && camMuzzle != null) {
+                    val mLocal = camMuzzle - originPos
+                    val tc = uiState.tracerColor
+                    LightNode(
+                        type = LightManager.Type.POINT,
+                        intensity = 180_000f * uiState.muzzleFlashAlpha,
+                        position = Float3(mLocal.x, mLocal.y, mLocal.z),
+                        color = Float4(tc.red, tc.green, tc.blue, 1.0f),
+                        apply = { falloff(5.0f) }
+                    )
+                }
+
+                // Detailed procedural 3D combat entities
                 for (entity in uiState.entities) {
                     if (entity.kind == EntityKind.BOMB_UNIT && bombAnchor != null) {
-                        continue // Rendered separately on its own floor-surface AnchorNode
+                        continue
                     }
                     val pos = Float3(entity.localPos.x, entity.localPos.y, entity.localPos.z)
                     val isLocked = entity.id == uiState.lockedEntityId
                     val faceYawDeg = Math.toDegrees(
                         atan2(-entity.localPos.x.toDouble(), -entity.localPos.z.toDouble())
                     ).toFloat()
-                    val rot = Float3(0f, faceYawDeg, 0f)
-                    val flash = entity.hitFlashMs > 0L
 
                     when (entity.kind) {
-                        EntityKind.SCOUT_DRONE -> {
-                            val rimMat = when {
-                                flash -> whiteFlashMat
-                                entity.stunRemainingMs > 0L -> amberGlowMat
-                                isLocked -> redGlowMat
-                                else -> cyanGlowMat
-                            }
-                            // Main hexagonal core hull
-                            CylinderNode(
-                                radius = 0.22f,
-                                height = 0.14f,
-                                materialInstance = if (flash) whiteFlashMat else hullDarkMat,
-                                position = pos,
-                                rotation = rot
-                            )
-                            // Crossbar rotor arms
-                            CubeNode(
-                                size = Float3(0.76f, 0.04f, 0.08f),
-                                materialInstance = rimMat,
-                                position = pos + Float3(0f, 0.03f, 0f),
-                                rotation = rot
-                            )
-                            // Left & right glowing rotor rings
-                            TorusNode(
-                                majorRadius = 0.16f,
-                                minorRadius = 0.025f,
-                                materialInstance = rimMat,
-                                position = pos + Float3(-0.36f * kotlin.math.cos(Math.toRadians(faceYawDeg.toDouble())).toFloat(), 0.04f, 0.36f * kotlin.math.sin(Math.toRadians(faceYawDeg.toDouble())).toFloat()),
-                                rotation = Float3(90f, faceYawDeg, 0f)
-                            )
-                            TorusNode(
-                                majorRadius = 0.16f,
-                                minorRadius = 0.025f,
-                                materialInstance = rimMat,
-                                position = pos + Float3(0.36f * kotlin.math.cos(Math.toRadians(faceYawDeg.toDouble())).toFloat(), 0.04f, -0.36f * kotlin.math.sin(Math.toRadians(faceYawDeg.toDouble())).toFloat()),
-                                rotation = Float3(90f, faceYawDeg, 0f)
-                            )
-                            // Weak-spot headshot sensor eye
-                            SphereNode(
-                                radius = 0.095f,
-                                materialInstance = if (isLocked) redGlowMat else cyanGlowMat,
-                                position = pos + Float3(0f, 0.04f, 0f)
-                            )
-                            // 3D floating HP bar
-                            val hpFrac = (entity.hp.toFloat() / entity.maxHp.coerceAtLeast(1)).coerceIn(0.05f, 1f)
-                            CubeNode(
-                                size = Float3(0.48f * hpFrac, 0.035f, 0.02f),
-                                materialInstance = redGlowMat,
-                                position = pos + Float3(0f, 0.34f, 0f),
-                                rotation = rot
-                            )
-                        }
-
-                        EntityKind.HEAVY_DRONE -> {
-                            val rimMat = when {
-                                flash -> whiteFlashMat
-                                entity.stunRemainingMs > 0L -> amberGlowMat
-                                isLocked -> redGlowMat
-                                else -> blueGlowMat
-                            }
-                            CubeNode(
-                                size = Float3(0.46f, 0.28f, 0.34f),
-                                materialInstance = if (flash) whiteFlashMat else hullHeavyMat,
-                                position = pos,
-                                rotation = rot
-                            )
-                            // Outer energy shield ring
-                            if (entity.shield > 0) {
-                                TorusNode(
-                                    majorRadius = 0.44f,
-                                    minorRadius = 0.025f,
-                                    materialInstance = cyanGlowMat,
-                                    position = pos,
-                                    rotation = Float3(20f, lastFrameTimeSec * 45f, 0f)
-                                )
-                            }
-                            // Side thruster pods
-                            CubeNode(
-                                size = Float3(0.92f, 0.08f, 0.12f),
-                                materialInstance = rimMat,
-                                position = pos,
-                                rotation = rot
-                            )
-                            SphereNode(
-                                radius = 0.12f,
-                                materialInstance = if (isLocked) redGlowMat else amberGlowMat,
-                                position = pos + Float3(0f, 0.05f, 0f)
-                            )
-                            val hpFrac = (entity.hp.toFloat() / entity.maxHp.coerceAtLeast(1)).coerceIn(0.05f, 1f)
-                            CubeNode(
-                                size = Float3(0.62f * hpFrac, 0.04f, 0.02f),
-                                materialInstance = redGlowMat,
-                                position = pos + Float3(0f, 0.42f, 0f),
-                                rotation = rot
-                            )
-                        }
-
-                        EntityKind.BOSS_OVERLORD -> {
-                            val rimMat = if (entity.stunRemainingMs > 0L) amberGlowMat else redGlowMat
-                            SphereNode(
-                                radius = 0.46f,
-                                materialInstance = if (flash) whiteFlashMat else hullHeavyMat,
-                                position = pos
-                            )
-                            // Dual intersecting boss defense rings
-                            TorusNode(
-                                majorRadius = 0.72f,
-                                minorRadius = 0.045f,
-                                materialInstance = rimMat,
-                                position = pos,
-                                rotation = Float3(90f, lastFrameTimeSec * 38f, 0f)
-                            )
-                            TorusNode(
-                                majorRadius = 0.62f,
-                                minorRadius = 0.032f,
-                                materialInstance = cyanGlowMat,
-                                position = pos,
-                                rotation = Float3(30f, -lastFrameTimeSec * 52f, 25f)
-                            )
-                            SphereNode(
-                                radius = 0.19f,
-                                materialInstance = redGlowMat,
-                                position = pos + Float3(0f, 0.06f, 0f)
-                            )
-                            val hpFrac = (entity.hp.toFloat() / entity.maxHp.coerceAtLeast(1)).coerceIn(0.05f, 1f)
-                            CubeNode(
-                                size = Float3(1.1f * hpFrac, 0.06f, 0.03f),
-                                materialInstance = redGlowMat,
-                                position = pos + Float3(0f, 0.78f, 0f),
-                                rotation = rot
-                            )
-                        }
-
-                        EntityKind.PRACTICE_TARGET -> {
-                            val outerMat = if (isLocked) redGlowMat else cyanGlowMat
-                            TorusNode(
-                                majorRadius = 0.34f,
-                                minorRadius = 0.028f,
-                                materialInstance = outerMat,
-                                position = pos,
-                                rotation = rot
-                            )
-                            TorusNode(
-                                majorRadius = 0.21f,
-                                minorRadius = 0.025f,
-                                materialInstance = blueGlowMat,
-                                position = pos,
-                                rotation = rot
-                            )
-                            SphereNode(
-                                radius = 0.10f,
-                                materialInstance = redGlowMat,
-                                position = pos
-                            )
-                        }
-
-                        EntityKind.BOMB_UNIT -> {
-                            // Temporary floating fallback bomb before a horizontal plane anchor locks in
-                            renderBombGeometry(
-                                pos = pos,
-                                hullMat = hullDarkMat,
-                                accentMat = if (uiState.isBombTargeted) greenGlowMat else redGlowMat,
-                                defuseProgress = uiState.bombDefuseProgress,
-                                animSec = lastFrameTimeSec
-                            )
-                        }
+                        EntityKind.SCOUT_DRONE,
+                        EntityKind.HEAVY_DRONE,
+                        EntityKind.BOSS_OVERLORD -> renderEnemySprite3D(
+                            entity = entity,
+                            pos = pos,
+                            faceYawDeg = faceYawDeg,
+                            isLocked = isLocked,
+                            mats = mats,
+                            sprites = charSprites,
+                            animSec = lastFrameTimeSec
+                        )
+                        EntityKind.PRACTICE_TARGET -> renderPracticeTarget3D(entity, pos, faceYawDeg, isLocked, mats, lastFrameTimeSec)
+                        EntityKind.BOMB_UNIT -> renderBombGeometry3D(pos, mats, uiState.isBombTargeted, uiState.bombDefuseProgress, lastFrameTimeSec)
                     }
                 }
 
-                // True 3D Laser Beam Tracer inside world coordinates (local to ArenaOriginAnchor)
+                // Falling & smoking destroyed wrecks
+                for (dying in uiState.dyingEntities) {
+                    renderDyingEntity3D(dying, mats)
+                }
+
+                // Real spinning 3D grenades & arc trajectory trails
+                for (grenade in uiState.thrownGrenades) {
+                    renderThrownGrenade3D(grenade, mats, lastFrameTimeSec)
+                }
+
+                // Multi-layered explosions, shockwave rings, smoke puffs & sparks
+                for (exp in uiState.explosions) {
+                    renderExplosion3D(exp, mats)
+                }
+
+                // Crisp laser impact spark bursts
+                for (imp in uiState.laserImpacts) {
+                    renderLaserImpact3D(imp, mats)
+                }
+
+                // Dual-layer glowing 3D laser tracer (colored halo + white-hot core)
                 val beam = uiState.lastSpatialBeam
                 if (beam != null && uiState.tracerAlpha > 0.05f) {
                     val startLocal = beam.startWorld - originPos
                     val endLocal = beam.endWorld - originPos
-                    LineNode(
-                        start = Float3(startLocal.x, startLocal.y, startLocal.z),
-                        end = Float3(endLocal.x, endLocal.y, endLocal.z),
-                        materialInstance = beamMat
-                    )
+                    val s3 = Float3(startLocal.x, startLocal.y, startLocal.z)
+                    val e3 = Float3(endLocal.x, endLocal.y, endLocal.z)
+                    LineNode(start = s3, end = e3, materialInstance = beamMat)
+                    LineNode(start = s3 + Float3(0.008f, 0.006f, 0f), end = e3, materialInstance = mats.whiteHot)
                 }
             }
         }
@@ -454,49 +387,16 @@ fun ArCoreBattleViewport(
         val currentBombAnchor = bombAnchor
         if (uiState.mode == GameMode.BOMB_DEFUSAL && currentBombAnchor != null) {
             AnchorNode(anchor = currentBombAnchor) {
-                renderBombGeometry(
+                renderBombGeometry3D(
                     pos = Float3(0f, 0.12f, 0f),
-                    hullMat = hullDarkMat,
-                    accentMat = if (uiState.isBombTargeted) greenGlowMat else redGlowMat,
+                    mats = mats,
+                    isTargeted = uiState.isBombTargeted,
                     defuseProgress = uiState.bombDefuseProgress,
                     animSec = lastFrameTimeSec
                 )
             }
         }
     }
-}
-
-@Composable
-private fun io.github.sceneview.NodeScope.renderBombGeometry(
-    pos: Float3,
-    hullMat: com.google.android.filament.MaterialInstance,
-    accentMat: com.google.android.filament.MaterialInstance,
-    defuseProgress: Float,
-    animSec: Float
-) {
-    CubeNode(
-        size = Float3(0.42f, 0.22f, 0.30f),
-        materialInstance = hullMat,
-        position = pos
-    )
-    CylinderNode(
-        radius = 0.025f,
-        height = 0.26f,
-        materialInstance = accentMat,
-        position = pos + Float3(0.12f, 0.20f, 0f)
-    )
-    SphereNode(
-        radius = 0.075f,
-        materialInstance = accentMat,
-        position = pos + Float3(0f, 0.15f, 0f)
-    )
-    TorusNode(
-        majorRadius = 0.34f + (if (defuseProgress > 0f) 0.04f else kotlin.math.sin(animSec * 4f) * 0.02f),
-        minorRadius = 0.02f,
-        materialInstance = accentMat,
-        position = pos,
-        rotation = Float3(90f, 0f, 0f)
-    )
 }
 
 private fun tryCreateBombAnchorFromPlane(

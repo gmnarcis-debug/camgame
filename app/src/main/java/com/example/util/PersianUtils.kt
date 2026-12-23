@@ -73,22 +73,29 @@ object PersianUtils {
         return Triple(jy, jm, jd)
     }
 
-    fun openMyketComment(context: Context) {
+    fun openBazaarComment(context: Context) {
         val pkg = context.packageName
-        val myketIntent = Intent(Intent.ACTION_VIEW, Uri.parse("myket://comment?id=$pkg")).apply {
+        val bazaarEditIntent = Intent(Intent.ACTION_EDIT, Uri.parse("bazaar://details?id=$pkg")).apply {
+            setPackage("com.farsitel.bazaar")
             addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
         }
         try {
-            context.startActivity(myketIntent)
-        } catch (_: ActivityNotFoundException) {
-            openUrl(context, "https://myket.ir/app/$pkg")
+            context.startActivity(bazaarEditIntent)
+            return
         } catch (_: Exception) {
-            openUrl(context, "https://myket.ir/app/$pkg")
+            // Try viewing details inside Bazaar below
         }
-    }
-
-    fun openMoreApps(context: Context) {
-        openUrl(context, "https://myket.ir/developer/dev-36089")
+        val bazaarViewIntent = Intent(Intent.ACTION_VIEW, Uri.parse("bazaar://details?id=$pkg")).apply {
+            setPackage("com.farsitel.bazaar")
+            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        }
+        try {
+            context.startActivity(bazaarViewIntent)
+        } catch (_: ActivityNotFoundException) {
+            openUrl(context, "https://cafebazaar.ir/app/$pkg")
+        } catch (_: Exception) {
+            openUrl(context, "https://cafebazaar.ir/app/$pkg")
+        }
     }
 
     fun openUrl(context: Context, url: String) {

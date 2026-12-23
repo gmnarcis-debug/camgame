@@ -17,7 +17,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Apps
 import androidx.compose.material.icons.filled.Code
 import androidx.compose.material.icons.filled.Email
 import androidx.compose.material.icons.filled.Person
@@ -46,7 +45,6 @@ import com.example.ui.theme.CyberVoid
 import com.example.ui.theme.ElectricBlue
 import com.example.ui.theme.NeonAmber
 import com.example.ui.theme.NeonCyan
-import com.example.ui.theme.TacticalRed
 import com.example.ui.theme.TextPrimary
 import com.example.ui.theme.TextSecondary
 import com.example.util.PersianUtils
@@ -137,7 +135,7 @@ fun AboutScreen(modifier: Modifier = Modifier) {
             }
         }
 
-        // Action buttons: Hidden support email, Myket review, More apps
+        // Action buttons: Hidden support email, Bazaar review
         item {
             Column(
                 modifier = Modifier.fillMaxWidth(),
@@ -164,25 +162,14 @@ fun AboutScreen(modifier: Modifier = Modifier) {
                 Spacer(modifier = Modifier.height(2.dp))
 
                 NeonGradientButton(
-                    text = stringResource(R.string.btn_rate_myket),
+                    text = stringResource(R.string.btn_rate_bazaar),
                     icon = Icons.Default.StarRate,
                     colors = listOf(NeonAmber, Color(0xFFFF8F00)),
                     contentColor = CyberVoid,
-                    onClick = { PersianUtils.openMyketComment(context) },
+                    onClick = { PersianUtils.openBazaarComment(context) },
                     modifier = Modifier
                         .fillMaxWidth()
-                        .testTag("about_rate_myket_button")
-                )
-
-                NeonGradientButton(
-                    text = stringResource(R.string.btn_more_apps),
-                    icon = Icons.Default.Apps,
-                    colors = listOf(TacticalRed, Color(0xFFD81B60)),
-                    contentColor = TextPrimary,
-                    onClick = { PersianUtils.openMoreApps(context) },
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .testTag("about_more_apps_button")
+                        .testTag("about_rate_bazaar_button")
                 )
             }
         }

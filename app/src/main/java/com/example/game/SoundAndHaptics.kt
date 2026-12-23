@@ -70,16 +70,66 @@ class SoundAndHaptics(context: Context) {
 
     fun playExplosion() {
         if (soundEnabled) {
-            playSynth(300, 190.0, 36.0, 0.85, 0.55)
+            scope.launch {
+                // Layered heavy bass boom + debris crackle tail
+                emitToneBlocking(160, 175.0, 42.0, 0.78, 0.62)
+                emitToneBlocking(260, 95.0, 28.0, 0.90, 0.44)
+            }
         }
-        vibrate(90L, 255)
+        vibrate(115L, 255)
+    }
+
+    fun playThrow() {
+        if (soundEnabled) {
+            playSynth(130, 280.0, 620.0, 0.55, 0.30)
+        }
+        vibrate(28L, 140)
+    }
+
+    fun playGrenadeBounce() {
+        if (soundEnabled) {
+            playSynth(65, 520.0, 190.0, 0.32, 0.24)
+        }
+        vibrate(14L, 95)
+    }
+
+    fun playFlashBurst() {
+        if (soundEnabled) {
+            scope.launch {
+                // Sharp flash pop + brief high tactical ring
+                emitToneBlocking(120, 2400.0, 180.0, 0.75, 0.52)
+                emitToneBlocking(320, 2650.0, 2450.0, 0.04, 0.20)
+            }
+        }
+        vibrate(85L, 235)
+    }
+
+    fun playFlashToggle(enabled: Boolean) {
+        if (soundEnabled) {
+            if (enabled) playSynth(55, 920.0, 1380.0, 0.05, 0.22)
+            else playSynth(45, 760.0, 480.0, 0.05, 0.18)
+        }
+        vibrate(18L, 110)
+    }
+
+    fun playBossPhaseAlert() {
+        if (soundEnabled) {
+            scope.launch {
+                emitToneBlocking(130, 310.0, 620.0, 0.22, 0.40)
+                emitToneBlocking(180, 620.0, 240.0, 0.30, 0.44)
+            }
+        }
+        vibrate(110L, 255)
     }
 
     fun playEmp() {
         if (soundEnabled) {
-            playSynth(280, 1400.0, 90.0, 0.22, 0.42)
+            scope.launch {
+                emitToneBlocking(180, 1650.0, 140.0, 0.25, 0.45)
+                emitToneBlocking(180, 360.0, 72.0, 0.40, 0.32)
+            }
         }
-        vibrate(70L, 200)
+        vibrate(80L, 215)
     }
 
     fun playReload() {

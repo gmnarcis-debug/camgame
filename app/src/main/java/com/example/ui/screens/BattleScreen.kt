@@ -37,6 +37,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Bolt
 import androidx.compose.material.icons.filled.CenterFocusStrong
 import androidx.compose.material.icons.filled.FlashOn
+import androidx.compose.material.icons.filled.FlashlightOn
 import androidx.compose.material.icons.filled.GpsFixed
 import androidx.compose.material.icons.filled.LocalFireDepartment
 import androidx.compose.material.icons.filled.MyLocation
@@ -92,10 +93,12 @@ import com.example.game.ar.ArAvailabilityHelper
 import com.example.game.ar.BattleRenderMode
 import com.example.game.ar.SpatialTrackingStatus
 import com.example.model.GameMode
+import com.example.model.RedlineApps
 import com.example.model.ThrowableType
 import com.example.model.WeaponComputedStats
 import com.example.ui.components.GlassCard
 import com.example.ui.components.NeonGradientButton
+import com.example.ui.components.RedlineCompactPromoCard
 import com.example.ui.theme.CyberGlassStrong
 import com.example.ui.theme.CyberVoid
 import com.example.ui.theme.ElectricBlue
@@ -508,6 +511,28 @@ fun BattleScreen(
                         }
                     }
                 }
+                // Boss phase warning indicator when fighting multi-phase boss warship
+                val activeBoss = uiState.entities.firstOrNull { it.kind == com.example.game.EntityKind.BOSS_OVERLORD }
+                if (activeBoss != null) {
+                    val phaseColor = when (activeBoss.bossPhase) {
+                        3 -> TacticalRed
+                        2 -> NeonAmber
+                        else -> NeonCyan
+                    }
+                    Box(
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(10.dp))
+                            .background(Color(0xAA101B30))
+                            .border(1.dp, phaseColor, RoundedCornerShape(10.dp))
+                            .padding(horizontal = 10.dp, vertical = 4.dp)
+                    ) {
+                        Text(
+                            text = "باس سایبری • فاز ${activeBoss.bossPhase.fa()} از ۳",
+                            style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                            color = phaseColor
+                        )
+                    }
+                }
             }
 
             // Center Wave Banner & Hit Popups
@@ -578,7 +603,19 @@ fun BattleScreen(
                     }
                 }
 
-                // Throwables row (Frag / Flash / EMP)
+                // Throwables row (Frag / Flash / EMP) launching real 3D projectiles
+                val onThrow: (ThrowableType) -> Unit = { type ->
+                    if (effectiveRenderMode == BattleRenderMode.ARCORE_3D) {
+                        battleEngine.throwGear(
+                            type = type,
+                            launchRay = arController.latestCameraRay,
+                            arenaOrigin = arController.arenaOriginWorld,
+                            floorWorldY = arController.detectedFloorWorldY
+                        )
+                    } else {
+                        battleEngine.throwGear(type)
+                    }
+                }
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(10.dp, Alignment.CenterHorizontally)
@@ -587,19 +624,19 @@ fun BattleScreen(
                         type = ThrowableType.FRAG,
                         icon = Icons.Default.LocalFireDepartment,
                         remainingMs = uiState.cooldownFragMs,
-                        onClick = { battleEngine.throwGear(ThrowableType.FRAG) }
+                        onClick = { onThrow(ThrowableType.FRAG) }
                     )
                     ThrowableChip(
                         type = ThrowableType.FLASH,
                         icon = Icons.Default.FlashOn,
                         remainingMs = uiState.cooldownFlashMs,
-                        onClick = { battleEngine.throwGear(ThrowableType.FLASH) }
+                        onClick = { onThrow(ThrowableType.FLASH) }
                     )
                     ThrowableChip(
                         type = ThrowableType.EMP,
                         icon = Icons.Default.Bolt,
                         remainingMs = uiState.cooldownEmpMs,
-                        onClick = { battleEngine.throwGear(ThrowableType.EMP) }
+                        onClick = { onThrow(ThrowableType.EMP) }
                     )
                 }
 
@@ -640,8 +677,15 @@ fun BattleScreen(
                         }
                     }
 
-                    // Secondary actions: Scope & Reload
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    // Secondary actions: Flashlight, Scope & Reload
+                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        CircleHudAction(
+                            icon = Icons.Default.FlashlightOn,
+                            contentDesc = "چراغ تاکتیکی",
+                            accent = if (uiState.flashBeamActive) NeonAmber else Color(0xFF9EB4CC),
+                            onClick = { battleEngine.toggleFlashLight() },
+                            tag = "flashlight_button"
+                        )
                         CircleHudAction(
                             icon = Icons.Default.CenterFocusStrong,
                             contentDesc = "زوم دوربین",
@@ -661,7 +705,7 @@ fun BattleScreen(
                     // Big Neon Trigger Fire Button
                     Box(
                         modifier = Modifier
-                            .size(82.dp)
+                            .size(76.dp)
                             .clip(CircleShape)
                             .background(
                                 Brush.radialGradient(
@@ -747,6 +791,12 @@ fun BattleScreen(
                         SummaryRow("دقت تیراندازی", formatPercent(summary.accuracyPercent), ElectricBlue)
                         SummaryRow("پاداش XP", "+${summary.xpEarned.fa()}", NeonCyan)
                         SummaryRow("سکه دریافتی", "+${summary.coinsEarned.fa()}", NeonAmber)
+                        Spacer(modifier = Modifier.height(6.dp))
+                        val promoApp = RedlineApps.all[(summary.score + summary.eliminations) % RedlineApps.all.size]
+                        RedlineCompactPromoCard(
+                            app = promoApp,
+                            labelFa = "اپلیکیشن دیگر ما"
+                        )
                     }
                 },
                 confirmButton = {
@@ -833,7 +883,7 @@ private fun CircleHudAction(
 ) {
     Box(
         modifier = Modifier
-            .size(52.dp)
+            .size(48.dp)
             .clip(CircleShape)
             .background(Color(0xC00A1B33))
             .border(1.5.dp, accent.copy(alpha = 0.7f), CircleShape)
@@ -841,7 +891,7 @@ private fun CircleHudAction(
             .testTag(tag),
         contentAlignment = Alignment.Center
     ) {
-        Icon(icon, contentDescription = contentDesc, tint = accent, modifier = Modifier.size(24.dp))
+        Icon(icon, contentDescription = contentDesc, tint = accent, modifier = Modifier.size(22.dp))
     }
 }
 

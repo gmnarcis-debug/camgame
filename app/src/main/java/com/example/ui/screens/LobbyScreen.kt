@@ -3,12 +3,14 @@ package com.example.ui.screens
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -19,6 +21,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.OpenInNew
 import androidx.compose.material.icons.filled.Balance
 import androidx.compose.material.icons.filled.CrisisAlert
 import androidx.compose.material.icons.filled.GpsFixed
@@ -51,19 +54,25 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.example.R
 import com.example.data.PlayerState
 import com.example.model.GameMode
 import com.example.model.RankInfo
+import com.example.model.RedlineApps
 import com.example.model.WeaponComputedStats
 import com.example.ui.CareerStats
 import com.example.ui.components.GlassCard
 import com.example.ui.components.NeonGradientButton
+import com.example.ui.components.RedlineAppsSection
 import com.example.ui.components.TopResourceBar
 import com.example.ui.theme.CyberGlassStrong
 import com.example.ui.theme.CyberVoid
@@ -93,6 +102,7 @@ fun LobbyScreen(
     onStartBattle: () -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val context = LocalContext.current
     var showSafetyDialog by remember { mutableStateOf(false) }
     var showSettingsDialog by remember { mutableStateOf(false) }
     val rank = remember(playerState.xp) { RankInfo.fromXp(playerState.xp) }
@@ -103,17 +113,21 @@ fun LobbyScreen(
             playerState.evenFooting
         )
     }
+    val featuredModeApp = remember(selectedMode) {
+        val idx = selectedMode.ordinal % RedlineApps.all.size
+        RedlineApps.all[idx]
+    }
 
     LazyColumn(
         modifier = modifier.fillMaxSize(),
-        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 24.dp),
-        verticalArrangement = Arrangement.spacedBy(14.dp)
+        contentPadding = PaddingValues(start = 14.dp, end = 14.dp, top = 8.dp, bottom = 18.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp)
     ) {
         item {
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                horizontalArrangement = Arrangement.spacedBy(4.dp)
             ) {
                 Box(modifier = Modifier.weight(1f)) {
                     TopResourceBar(coins = playerState.coins, level = rank.level)
@@ -141,14 +155,14 @@ fun LobbyScreen(
             }
         }
 
-        // Hero Banner
+        // Compact Hero Banner so Start Button + all 4 Redline apps fit on standard phones
         item {
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(190.dp)
-                    .clip(RoundedCornerShape(24.dp))
-                    .border(1.2.dp, NeonCyan.copy(alpha = 0.55f), RoundedCornerShape(24.dp))
+                    .height(118.dp)
+                    .clip(RoundedCornerShape(20.dp))
+                    .border(1.2.dp, NeonCyan.copy(alpha = 0.55f), RoundedCornerShape(20.dp))
             ) {
                 Image(
                     painter = painterResource(id = R.drawable.img_hero_arena),
@@ -169,53 +183,96 @@ fun LobbyScreen(
                             )
                         )
                 )
+                Image(
+                    painter = painterResource(id = R.drawable.char_hero_soldier),
+                    contentDescription = "شخصیت اصلی بازی",
+                    contentScale = ContentScale.Fit,
+                    modifier = Modifier
+                        .align(Alignment.BottomEnd)
+                        .fillMaxHeight()
+                        .padding(end = 10.dp, top = 4.dp)
+                )
                 Column(
                     modifier = Modifier
                         .align(Alignment.BottomStart)
                         .fillMaxWidth()
-                        .padding(16.dp)
+                        .padding(start = 14.dp, end = 98.dp, top = 10.dp, bottom = 10.dp)
                 ) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Box(
                             modifier = Modifier
-                                .size(8.dp)
+                                .size(7.dp)
                                 .clip(CircleShape)
                                 .background(TacticalRed)
                         )
                         Spacer(modifier = Modifier.width(6.dp))
                         Text(
                             text = "نسخه تاکتیکی واقعیت افزوده",
-                            style = MaterialTheme.typography.labelMedium,
+                            style = MaterialTheme.typography.labelSmall,
                             color = NeonCyan
                         )
                     }
-                    Spacer(modifier = Modifier.height(4.dp))
                     Text(
                         text = stringResource(R.string.app_name),
-                        style = MaterialTheme.typography.headlineMedium.copy(fontWeight = FontWeight.Bold),
+                        style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold),
                         color = TextPrimary
                     )
                     Text(
-                        text = "رده: ${rank.titleFa}  |  بهترین موج: ${careerStats.bestWave.fa()}  |  مجموع حذف: ${careerStats.totalEliminations.fa()}",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = TextSecondary
+                        text = "رده: ${rank.titleFa}  |  بهترین موج: ${careerStats.bestWave.fa()}  |  حذف: ${careerStats.totalEliminations.fa()}",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = TextSecondary,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
                     )
                 }
             }
         }
 
-        // Mode Selection Header
+        // Mode Selection Header + tiny subtle Redline quick badge
         item {
-            Text(
-                text = "انتخاب حالت نبرد",
-                style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
-                color = TextPrimary
-            )
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                Text(
+                    text = "انتخاب حالت نبرد",
+                    style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
+                    color = TextPrimary
+                )
+                Row(
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(8.dp))
+                        .background(featuredModeApp.accentColor.copy(alpha = 0.14f))
+                        .border(0.8.dp, featuredModeApp.accentColor.copy(alpha = 0.48f), RoundedCornerShape(8.dp))
+                        .clickable { RedlineApps.openInCafeBazaar(context, featuredModeApp) }
+                        .padding(horizontal = 8.dp, vertical = 3.dp)
+                        .testTag("mode_area_promo_chip"),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Icon(
+                        imageVector = Icons.AutoMirrored.Filled.OpenInNew,
+                        contentDescription = null,
+                        tint = featuredModeApp.accentColor,
+                        modifier = Modifier.size(12.dp)
+                    )
+                    Spacer(modifier = Modifier.width(4.dp))
+                    Text(
+                        text = "پیشنهاد: ${featuredModeApp.titleFa}",
+                        style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp, fontWeight = FontWeight.Bold),
+                        color = featuredModeApp.accentColor,
+                        maxLines = 1
+                    )
+                }
+            }
         }
 
-        // Three Game Mode Cards
+        // Compact 3-Column Game Mode Cards Row
         item {
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
                 GameMode.entries.forEach { mode ->
                     val isSelected = mode == selectedMode
                     val bestScore = when (mode) {
@@ -230,161 +287,157 @@ fun LobbyScreen(
                     }
                     GlassCard(
                         borderColor = if (isSelected) mode.accentColor else Color(0x332979FF),
-                        containerColor = if (isSelected) mode.accentColor.copy(alpha = 0.16f) else Color(0xAA0C1D36),
-                        cornerRadius = 18.dp,
+                        containerColor = if (isSelected) mode.accentColor.copy(alpha = 0.18f) else Color(0xAA0C1D36),
+                        cornerRadius = 15.dp,
                         onClick = { onSelectMode(mode) },
                         modifier = Modifier
-                            .fillMaxWidth()
+                            .weight(1f)
                             .testTag("mode_card_${mode.id}")
                     ) {
-                        Row(
+                        Column(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .padding(14.dp),
-                            verticalAlignment = Alignment.CenterVertically
+                                .padding(horizontal = 6.dp, vertical = 9.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.spacedBy(4.dp)
                         ) {
                             Box(
                                 modifier = Modifier
-                                    .size(48.dp)
-                                    .clip(RoundedCornerShape(14.dp))
-                                    .background(mode.accentColor.copy(alpha = 0.18f))
-                                    .border(1.dp, mode.accentColor.copy(alpha = 0.6f), RoundedCornerShape(14.dp)),
+                                    .size(34.dp)
+                                    .clip(RoundedCornerShape(10.dp))
+                                    .background(mode.accentColor.copy(alpha = 0.20f))
+                                    .border(1.dp, mode.accentColor.copy(alpha = 0.65f), RoundedCornerShape(10.dp)),
                                 contentAlignment = Alignment.Center
                             ) {
                                 Icon(
                                     imageVector = icon,
                                     contentDescription = mode.titleFa,
                                     tint = mode.accentColor,
-                                    modifier = Modifier.size(26.dp)
+                                    modifier = Modifier.size(19.dp)
                                 )
                             }
-                            Spacer(modifier = Modifier.width(12.dp))
-                            Column(modifier = Modifier.weight(1f)) {
-                                Text(
-                                    text = mode.titleFa,
-                                    style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
-                                    color = TextPrimary
-                                )
-                                Text(
-                                    text = mode.subtitleFa,
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = TextSecondary
-                                )
-                            }
-                            Column(horizontalAlignment = Alignment.End) {
-                                Text(
-                                    text = "رکورد",
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = TextSecondary
-                                )
-                                Text(
-                                    text = bestScore.fa(),
-                                    style = MaterialTheme.typography.labelLarge,
-                                    color = if (isSelected) mode.accentColor else TextPrimary
-                                )
-                            }
+                            Text(
+                                text = mode.titleFa,
+                                style = MaterialTheme.typography.labelSmall.copy(
+                                    fontWeight = FontWeight.Bold,
+                                    fontSize = 11.sp
+                                ),
+                                color = TextPrimary,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                textAlign = TextAlign.Center
+                            )
+                            Text(
+                                text = "رکورد ${bestScore.fa()}",
+                                style = MaterialTheme.typography.labelSmall.copy(fontSize = 9.5.sp),
+                                color = if (isSelected) mode.accentColor else TextSecondary,
+                                maxLines = 1
+                            )
                         }
                     }
                 }
             }
         }
 
-        // Even Footing Toggle (Light Wars AR feature)
+        // Compact Loadout + Even Footing bar
         item {
-            GlassCard(
-                borderColor = if (playerState.evenFooting) NeonGreen.copy(alpha = 0.65f) else Color(0x382979FF),
-                cornerRadius = 18.dp
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically
             ) {
-                Row(
+                GlassCard(
+                    borderColor = primaryStats.beamColor.copy(alpha = 0.55f),
+                    cornerRadius = 14.dp,
+                    onClick = onOpenArmory,
                     modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 14.dp, vertical = 12.dp),
-                    verticalAlignment = Alignment.CenterVertically
+                        .weight(1.35f)
+                        .testTag("lobby_loadout_card")
                 ) {
-                    Icon(
-                        imageVector = Icons.Default.Balance,
-                        contentDescription = null,
-                        tint = if (playerState.evenFooting) NeonGreen else NeonCyan,
-                        modifier = Modifier.size(24.dp)
-                    )
-                    Spacer(modifier = Modifier.width(12.dp))
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(
-                            text = "حالت شرایط برابر",
-                            style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
-                            color = TextPrimary
-                        )
-                        Text(
-                            text = "همه سلاح‌ها با مشخصات پایه کارخانه برای رقابت منصفانه",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = TextSecondary
-                        )
-                    }
-                    Switch(
-                        checked = playerState.evenFooting,
-                        onCheckedChange = onToggleEvenFooting,
-                        modifier = Modifier.testTag("even_footing_switch"),
-                        colors = SwitchDefaults.colors(
-                            checkedThumbColor = CyberVoid,
-                            checkedTrackColor = NeonGreen
-                        )
-                    )
-                }
-            }
-        }
-
-        // Equipped Loadout Summary
-        item {
-            GlassCard(
-                borderColor = primaryStats.beamColor.copy(alpha = 0.55f),
-                cornerRadius = 18.dp,
-                onClick = onOpenArmory,
-                modifier = Modifier.testTag("lobby_loadout_card")
-            ) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(14.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Box(
+                    Row(
                         modifier = Modifier
-                            .size(44.dp)
-                            .clip(RoundedCornerShape(12.dp))
-                            .background(primaryStats.beamColor.copy(alpha = 0.18f))
-                            .border(1.dp, primaryStats.beamColor, RoundedCornerShape(12.dp)),
-                        contentAlignment = Alignment.Center
+                            .fillMaxWidth()
+                            .padding(horizontal = 10.dp, vertical = 9.dp),
+                        verticalAlignment = Alignment.CenterVertically
                     ) {
                         Icon(
                             imageVector = Icons.Default.GpsFixed,
                             contentDescription = null,
                             tint = primaryStats.beamColor,
-                            modifier = Modifier.size(24.dp)
+                            modifier = Modifier.size(20.dp)
+                        )
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = playerState.primaryWeapon.titleFa,
+                                style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
+                                color = TextPrimary,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                            Text(
+                                text = "آسیب ${primaryStats.damage.fa()} • خشاب ${primaryStats.magSize.fa()}",
+                                style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp),
+                                color = TextSecondary,
+                                maxLines = 1
+                            )
+                        }
+                        Text(
+                            text = "ویرایش",
+                            style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                            color = NeonCyan
                         )
                     }
-                    Spacer(modifier = Modifier.width(12.dp))
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(
-                            text = "اصلی: ${playerState.primaryWeapon.titleFa} (${playerState.primaryWeapon.code})",
-                            style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
-                            color = TextPrimary
-                        )
-                        Text(
-                            text = "فرعی: ${playerState.secondaryWeapon.titleFa}  •  آسیب: ${primaryStats.damage.fa()}  •  خشاب: ${primaryStats.magSize.fa()}",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = TextSecondary
+                }
+
+                GlassCard(
+                    borderColor = if (playerState.evenFooting) NeonGreen.copy(alpha = 0.65f) else Color(0x382979FF),
+                    cornerRadius = 14.dp,
+                    modifier = Modifier.weight(1f)
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 8.dp, vertical = 3.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            modifier = Modifier.weight(1f)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.Balance,
+                                contentDescription = null,
+                                tint = if (playerState.evenFooting) NeonGreen else NeonCyan,
+                                modifier = Modifier.size(16.dp)
+                            )
+                            Spacer(modifier = Modifier.width(4.dp))
+                            Text(
+                                text = "شرایط برابر",
+                                style = MaterialTheme.typography.labelSmall.copy(
+                                    fontWeight = FontWeight.Bold,
+                                    fontSize = 10.sp
+                                ),
+                                color = TextPrimary,
+                                maxLines = 1
+                            )
+                        }
+                        Switch(
+                            checked = playerState.evenFooting,
+                            onCheckedChange = onToggleEvenFooting,
+                            modifier = Modifier.testTag("even_footing_switch"),
+                            colors = SwitchDefaults.colors(
+                                checkedThumbColor = CyberVoid,
+                                checkedTrackColor = NeonGreen
+                            )
                         )
                     }
-                    Text(
-                        text = "ویرایش",
-                        style = MaterialTheme.typography.labelLarge,
-                        color = NeonCyan
-                    )
                 }
             }
         }
 
-        // Primary Launch Battle Button
+        // Primary Launch Battle Button (always visible & accessible above our apps grid)
         item {
             NeonGradientButton(
                 text = "شروع نبرد دوربین (${selectedMode.titleFa})",
@@ -399,9 +452,14 @@ fun LobbyScreen(
                 },
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(60.dp)
+                    .height(52.dp)
                     .testTag("start_battle_button")
             )
+        }
+
+        // Permanent 2x2 showcase of all four Redline Soft apps on Cafe Bazaar
+        item {
+            RedlineAppsSection()
         }
     }
 
