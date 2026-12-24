@@ -84,8 +84,8 @@ class MpOrientationTracker(
             hasSample = true
         } else {
             // Light low-pass smoothing to kill jitter without introducing lag.
-            smoothedYawDeg = MpSpatialMath.lerpAngleDeg(smoothedYawDeg, relativeYaw, 0.35f)
-            smoothedPitchDeg += (rawPitch - smoothedPitchDeg) * 0.35f
+            smoothedYawDeg = MpSpatialMath.lerpAngleDeg(smoothedYawDeg, relativeYaw, 0.6f)
+            smoothedPitchDeg += (rawPitch - smoothedPitchDeg) * 0.6f
         }
         onOrientationChanged(smoothedYawDeg, smoothedPitchDeg)
     }

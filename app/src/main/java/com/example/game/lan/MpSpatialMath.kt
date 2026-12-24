@@ -158,8 +158,16 @@ object MpSpatialMath {
 
         val inFov = abs(dy) <= halfFovXDeg && abs(dp) <= halfFovYDeg
         val inRenderMargin = abs(dy) <= (halfFovXDeg + marginDeg) && abs(dp) <= (halfFovYDeg + marginDeg)
-        val sx = widthPx * 0.5f + (dy / halfFovXDeg) * (widthPx * 0.45f)
-        val sy = heightPx * 0.5f - (dp / halfFovYDeg) * (heightPx * 0.42f)
+        // Pinhole projection with one focal length for both axes, matching the camera preview.
+        val yawRad = Math.toRadians(dy.toDouble())
+        val camPitchRad = Math.toRadians(viewerPitchDeg.toDouble())
+        val right = horizDist * kotlin.math.sin(yawRad)
+        val ahead = horizDist * kotlin.math.cos(yawRad)
+        val depth = ahead * kotlin.math.cos(camPitchRad) + rel.y * kotlin.math.sin(camPitchRad)
+        val up = rel.y * kotlin.math.cos(camPitchRad) - ahead * kotlin.math.sin(camPitchRad)
+        val focalPx = widthPx * 0.5 / kotlin.math.tan(Math.toRadians(halfFovXDeg.toDouble()))
+        val sx = if (depth > 0.05) (widthPx * 0.5 + focalPx * right / depth).toFloat() else -10000f
+        val sy = if (depth > 0.05) (heightPx * 0.5 - focalPx * up / depth).toFloat() else -10000f
 
         return ProjectedTarget(
             screenX = sx,

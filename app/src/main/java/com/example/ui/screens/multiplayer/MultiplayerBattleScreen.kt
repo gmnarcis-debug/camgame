@@ -172,7 +172,15 @@ fun MultiplayerBattleScreen(
 
     val aimYawDeg = MpSpatialMath.normalizeAngle(sensorYawDeg + dragYawOffset)
     val aimPitchDeg = (sensorPitchDeg + dragPitchOffset).coerceIn(-65f, 65f)
-    val sharedAimYawDeg = MpSpatialMath.normalizeAngle(aimYawDeg - uiState.calibration.yawOffsetDeg)
+    // PvP spawns sit around the room centre, so "straight ahead" at calibration must point
+    // at the centre for each player; otherwise a face-to-face opponent appears behind one of them.
+    val homeYawDeg = me?.pos
+        ?.takeIf { battle?.matchMode == LanMatchMode.PVP && (it.x != 0f || it.z != 0f) }
+        ?.let { Math.toDegrees(kotlin.math.atan2(-it.x.toDouble(), it.z.toDouble())).toFloat() }
+        ?: 0f
+    val roomAimYawDeg = MpSpatialMath.normalizeAngle(aimYawDeg + homeYawDeg)
+    val sharedAimYawDeg = MpSpatialMath.normalizeAngle(roomAimYawDeg - uiState.calibration.yawOffsetDeg)
+    val cameraHalfFovX = remember(context) { backCameraHalfFovX(context) }
 
     // Smooth remote player positions so transient packet loss never causes flicker/disappearance.
     val smoothedRemotePlayers = remember(battle?.players, battle?.seq, localId, nowClockMs) {
@@ -221,7 +229,7 @@ fun MultiplayerBattleScreen(
 
     // Always capture fresh values inside the streaming loop via rememberUpdatedState.
     val currentRawPos by rememberUpdatedState(rawLocalPos)
-    val currentAimYaw by rememberUpdatedState(aimYawDeg)
+    val currentAimYaw by rememberUpdatedState(roomAimYawDeg)
     val currentAimPitch by rememberUpdatedState(aimPitchDeg)
     val currentOnPoseUpdate by rememberUpdatedState(onPoseUpdate)
     val isMatchFinished = battle?.isFinished == true
@@ -364,8 +372,10 @@ fun MultiplayerBattleScreen(
         BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
             val wPx = constraints.maxWidth.toFloat()
             val hPx = constraints.maxHeight.toFloat()
-            val halfFovX = 36f
-            val halfFovY = 26f
+            val halfFovX = cameraHalfFovX
+            val halfFovY = Math.toDegrees(
+                kotlin.math.atan(kotlin.math.tan(Math.toRadians(halfFovX.toDouble())) * hPx / wPx)
+            ).toFloat()
 
             // Co-op enemies
             battle?.enemies?.forEach { enemy ->
@@ -791,7 +801,7 @@ fun MultiplayerBattleScreen(
                                 )
                                 .border(2.5.dp, Color.White.copy(alpha = 0.7f), CircleShape)
                                 .clickable(enabled = me?.isDowned != true) {
-                                    val dir = Vec3.fromSpherical(aimYawDeg, aimPitchDeg, 1f).normalized()
+                                    val dir = Vec3.fromSpherical(roomAimYawDeg, aimPitchDeg, 1f).normalized()
                                     onFire(rawLocalPos, dir)
                                 }
                                 .testTag("mp_fire_btn"),
@@ -1198,4 +1208,20 @@ private fun MpCameraPreview(
         modifier = modifier,
         factory = { previewView }
     )
+}
+
+/** Half of the back camera's horizontal field of view, so sprites stay pinned to the preview. */
+private fun backCameraHalfFovX(context: android.content.Context): Float = try {
+    val manager = context.getSystemService(android.hardware.camera2.CameraManager::class.java)
+    val info = manager.cameraIdList
+        .map { manager.getCameraCharacteristics(it) }
+        .first {
+            it.get(android.hardware.camera2.CameraCharacteristics.LENS_FACING) ==
+                android.hardware.camera2.CameraCharacteristics.LENS_FACING_BACK
+        }
+    val width = info.get(android.hardware.camera2.CameraCharacteristics.SENSOR_INFO_PHYSICAL_SIZE)!!.width
+    val focal = info.get(android.hardware.camera2.CameraCharacteristics.LENS_INFO_AVAILABLE_FOCAL_LENGTHS)!![0]
+    Math.toDegrees(kotlin.math.atan(width / (2.0 * focal))).toFloat().coerceIn(25f, 45f)
+} catch (_: Exception) {
+    33f
 }
