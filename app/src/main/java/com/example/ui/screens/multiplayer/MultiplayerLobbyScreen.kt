@@ -230,8 +230,8 @@ fun MultiplayerLobbyScreen(
                     val selected = room.matchMode == mode
                     val accent = if (mode == LanMatchMode.COOP) NeonGreen else TacticalRed
                     GlassCard(
-                        borderColor = if (selected) accent else Color(0x332979FF),
-                        containerColor = if (selected) accent.copy(alpha = 0.16f) else Color(0xAA0C1D36),
+                        borderColor = if (selected) accent else Color(0x337C8CFF),
+                        containerColor = if (selected) accent.copy(alpha = 0.16f) else Color(0xAA212536),
                         cornerRadius = 14.dp,
                         onClick = if (isHost) { { onSelectMode(mode) } } else null,
                         modifier = Modifier
@@ -273,7 +273,7 @@ fun MultiplayerLobbyScreen(
     }
 
     val modeConfigBlock: @Composable () -> Unit = {
-        GlassCard(borderColor = Color(0x442979FF), cornerRadius = 14.dp) {
+        GlassCard(borderColor = Color(0x447C8CFF), cornerRadius = 14.dp) {
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -290,8 +290,8 @@ fun MultiplayerLobbyScreen(
                                     .weight(1f)
                                     .height(48.dp)
                                     .clip(RoundedCornerShape(10.dp))
-                                    .background(if (sel) d.accentColor.copy(alpha = 0.24f) else Color(0xFF0A1A30))
-                                    .border(1.dp, if (sel) d.accentColor else Color(0x332979FF), RoundedCornerShape(10.dp))
+                                    .background(if (sel) d.accentColor.copy(alpha = 0.24f) else Color(0xFF1B1E2D))
+                                    .border(1.dp, if (sel) d.accentColor else Color(0x337C8CFF), RoundedCornerShape(10.dp))
                                     .clickable(enabled = isHost) { onSelectDifficulty(d) },
                                 contentAlignment = Alignment.Center
                             ) {
@@ -313,8 +313,8 @@ fun MultiplayerLobbyScreen(
                                     .weight(1f)
                                     .height(48.dp)
                                     .clip(RoundedCornerShape(10.dp))
-                                    .background(if (sel) TacticalRed.copy(alpha = 0.24f) else Color(0xFF0A1A30))
-                                    .border(1.dp, if (sel) TacticalRed else Color(0x332979FF), RoundedCornerShape(10.dp))
+                                    .background(if (sel) TacticalRed.copy(alpha = 0.24f) else Color(0xFF1B1E2D))
+                                    .border(1.dp, if (sel) TacticalRed else Color(0x337C8CFF), RoundedCornerShape(10.dp))
                                     .clickable(enabled = isHost) { onSelectWinCondition(cond) },
                                 contentAlignment = Alignment.Center
                             ) {
@@ -334,8 +334,8 @@ fun MultiplayerLobbyScreen(
                                     .weight(1f)
                                     .height(48.dp)
                                     .clip(RoundedCornerShape(10.dp))
-                                    .background(if (sel) NeonCyan.copy(alpha = 0.20f) else Color(0xFF0A1A30))
-                                    .border(1.dp, if (sel) NeonCyan else Color(0x332979FF), RoundedCornerShape(10.dp))
+                                    .background(if (sel) NeonCyan.copy(alpha = 0.20f) else Color(0xFF1B1E2D))
+                                    .border(1.dp, if (sel) NeonCyan else Color(0x337C8CFF), RoundedCornerShape(10.dp))
                                     .clickable(enabled = isHost) { onSelectDuration(sec) },
                                 contentAlignment = Alignment.Center
                             ) {
@@ -480,7 +480,7 @@ private fun LobbyPlayerCard(
         borderColor = when {
             !player.isConnected -> NeonAmber.copy(alpha = 0.55f)
             player.isReady -> NeonGreen.copy(alpha = 0.55f)
-            else -> Color(0x332979FF)
+            else -> Color(0x337C8CFF)
         },
         cornerRadius = 14.dp
     ) {

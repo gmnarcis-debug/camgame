@@ -224,9 +224,11 @@ object LanProtocol {
         put("el", p.isEliminated)
         put("rs", p.respawnInSec)
         put("pg", p.lastPingMs)
+        put("tm", p.team)
     }
 
     fun decodePlayer(obj: JSONObject): LanPlayerInfo = LanPlayerInfo(
+        team = obj.optInt("tm", 0),
         playerId = obj.optString("pid"),
         callsign = sanitizeCallsign(obj.optString("name", "بازیکن")),
         isHost = obj.optBoolean("host", false),

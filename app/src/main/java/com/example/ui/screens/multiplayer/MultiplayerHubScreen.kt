@@ -227,7 +227,7 @@ fun MultiplayerHubScreen(
                     placeholder = { Text("نام شما", color = TextSecondary) },
                     colors = OutlinedTextFieldDefaults.colors(
                         focusedBorderColor = NeonCyan,
-                        unfocusedBorderColor = Color(0x552979FF),
+                        unfocusedBorderColor = Color(0x557C8CFF),
                         focusedTextColor = TextPrimary,
                         unfocusedTextColor = TextPrimary
                     ),
@@ -303,7 +303,7 @@ fun MultiplayerHubScreen(
                         singleLine = true,
                         colors = OutlinedTextFieldDefaults.colors(
                             focusedBorderColor = NeonCyan,
-                            unfocusedBorderColor = Color(0x552979FF),
+                            unfocusedBorderColor = Color(0x557C8CFF),
                             focusedTextColor = TextPrimary,
                             unfocusedTextColor = TextPrimary
                         ),
@@ -318,7 +318,7 @@ fun MultiplayerHubScreen(
                         singleLine = true,
                         colors = OutlinedTextFieldDefaults.colors(
                             focusedBorderColor = NeonCyan,
-                            unfocusedBorderColor = Color(0x552979FF),
+                            unfocusedBorderColor = Color(0x557C8CFF),
                             focusedTextColor = TextPrimary,
                             unfocusedTextColor = TextPrimary
                         ),
@@ -441,7 +441,7 @@ fun MultiplayerHubScreen(
                         discoveredHeader()
                         if (uiState.discoveredHosts.isEmpty()) {
                             GlassCard(
-                                borderColor = Color(0x332979FF),
+                                borderColor = Color(0x337C8CFF),
                                 cornerRadius = 14.dp
                             ) {
                                 Text(
@@ -484,7 +484,7 @@ fun MultiplayerHubScreen(
                 if (uiState.discoveredHosts.isEmpty()) {
                     item {
                         GlassCard(
-                            borderColor = Color(0x332979FF),
+                            borderColor = Color(0x337C8CFF),
                             cornerRadius = 14.dp
                         ) {
                             Text(

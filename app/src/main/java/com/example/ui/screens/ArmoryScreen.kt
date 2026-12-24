@@ -108,8 +108,8 @@ fun ArmoryScreen(
                     label = "weapon_card_scale_${weapon.id}"
                 )
                 GlassCard(
-                    borderColor = if (selected) NeonCyan else Color(0x382979FF),
-                    containerColor = if (selected) NeonCyan.copy(alpha = 0.16f) else Color(0xAA0C1D36),
+                    borderColor = if (selected) NeonCyan else Color(0x387C8CFF),
+                    containerColor = if (selected) NeonCyan.copy(alpha = 0.16f) else Color(0xAA212536),
                     cornerRadius = 14.dp,
                     onClick = { selectedWeapon = weapon },
                     modifier = Modifier
@@ -250,7 +250,7 @@ fun ArmoryScreen(
                             NeonGradientButton(
                                 text = if (isSecondary) "فرعی فعال" else "انتخاب فرعی",
                                 enabled = !isSecondary,
-                                colors = listOf(ElectricBlue, Color(0xFF0052CC)),
+                                colors = listOf(ElectricBlue, Color(0xFF4B59C9)),
                                 contentColor = TextPrimary,
                                 onClick = { onEquipSecondary(selectedWeapon) },
                                 modifier = Modifier

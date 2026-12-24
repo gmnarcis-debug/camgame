@@ -277,7 +277,7 @@ fun RedlineAppsSection(
             modifier = Modifier
                 .fillMaxWidth()
                 .clip(RoundedCornerShape(14.dp))
-                .background(Color(0x88081426))
+                .background(Color(0x88181B28))
                 .border(0.8.dp, NeonCyan.copy(alpha = 0.25f), RoundedCornerShape(14.dp))
                 .padding(horizontal = 12.dp, vertical = 10.dp)
         ) {

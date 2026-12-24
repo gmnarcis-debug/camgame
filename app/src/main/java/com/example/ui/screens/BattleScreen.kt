@@ -785,7 +785,7 @@ fun BattleScreen(
                         CircleHudAction(
                             icon = Icons.Default.FlashlightOn,
                             contentDesc = "چراغ تاکتیکی",
-                            accent = if (uiState.flashBeamActive) NeonAmber else Color(0xFF9EB4CC),
+                            accent = if (uiState.flashBeamActive) NeonAmber else Color(0xFFBEC2D9),
                             onClick = { battleEngine.toggleFlashLight() },
                             tag = "flashlight_button"
                         )
@@ -979,7 +979,7 @@ private fun ThrowableChip(
     val remainSec = ceil(remainingMs / 1000.0).toInt().coerceAtLeast(1)
     GlassCard(
         borderColor = if (ready) type.accentColor else Color(0x44FFFFFF),
-        containerColor = if (ready) type.accentColor.copy(alpha = 0.22f) else Color(0x88081426),
+        containerColor = if (ready) type.accentColor.copy(alpha = 0.22f) else Color(0x88181B28),
         cornerRadius = 14.dp,
         onClick = if (ready) onClick else null,
         modifier = Modifier.testTag("throwable_${type.id}")

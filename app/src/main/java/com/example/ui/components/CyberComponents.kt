@@ -54,9 +54,9 @@ fun CyberBackdrop(
             .background(
                 Brush.verticalGradient(
                     colors = listOf(
-                        Color(0xFF07152B),
+                        Color(0xFF171A29),
                         CyberVoid,
-                        Color(0xFF040A15)
+                        Color(0xFF0D0F17)
                     )
                 )
             ),
@@ -67,23 +67,16 @@ fun CyberBackdrop(
 @Composable
 fun GlassCard(
     modifier: Modifier = Modifier,
-    borderColor: Color = CyberGlassBorder,
+    borderColor: Color = CyberGlassBorderSubtle,
     containerColor: Color = CyberGlass,
-    cornerRadius: Dp = 20.dp,
+    cornerRadius: Dp = 16.dp,
     onClick: (() -> Unit)? = null,
     content: @Composable BoxScope.() -> Unit
 ) {
     val shape = RoundedCornerShape(cornerRadius)
     val base = modifier
         .clip(shape)
-        .background(
-            Brush.linearGradient(
-                colors = listOf(
-                    containerColor.copy(alpha = 0.86f),
-                    CyberNavyDeep.copy(alpha = 0.78f)
-                )
-            )
-        )
+        .background(containerColor)
         .border(1.dp, borderColor, shape)
     val finalModifier = if (onClick != null) base.clickable(onClick = onClick) else base
     Box(modifier = finalModifier, content = content)
@@ -99,18 +92,18 @@ fun NeonGradientButton(
     contentColor: Color = CyberVoid,
     enabled: Boolean = true
 ) {
-    val shape = RoundedCornerShape(16.dp)
+    val shape = RoundedCornerShape(12.dp)
     Box(
         modifier = modifier
             .height(54.dp)
             .clip(shape)
             .background(
                 if (enabled) Brush.horizontalGradient(colors)
-                else Brush.horizontalGradient(listOf(Color(0xFF283A52), Color(0xFF1F2D40)))
+                else Brush.horizontalGradient(listOf(Color(0xFF363B52), Color(0xFF2A2E42)))
             )
             .border(
                 1.dp,
-                if (enabled) Color.White.copy(alpha = 0.35f) else CyberGlassBorderSubtle,
+                if (enabled) Color.Transparent else CyberGlassBorderSubtle,
                 shape
             )
             .clickable(enabled = enabled, onClick = onClick)
@@ -224,7 +217,7 @@ fun CyberStatBar(
                 .fillMaxWidth()
                 .height(8.dp)
                 .clip(CircleShape)
-                .background(Color(0xFF0A1B30))
+                .background(Color(0xFF1B1E2D))
                 .border(0.5.dp, color.copy(alpha = 0.35f), CircleShape)
         ) {
             Box(

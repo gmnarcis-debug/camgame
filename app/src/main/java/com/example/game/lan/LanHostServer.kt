@@ -450,7 +450,7 @@ class LanHostServer(
             val ordered = slots.values.toList()
             ordered.forEachIndexed { idx, slot ->
                 val spawnAngle = (idx * (360f / ordered.size.coerceAtLeast(1)))
-                val spawnPos = if (mode == LanMatchMode.PVP) {
+                val spawnPos = if (mode != LanMatchMode.COOP) {
                     Vec3.fromSpherical(spawnAngle, 0f, 3.2f)
                 } else {
                     Vec3(idx * 0.8f - 0.8f, 0f, 0f)
@@ -468,7 +468,8 @@ class LanHostServer(
                     isDowned = false,
                     isEliminated = false,
                     respawnInSec = 0,
-                    pos = spawnPos
+                    pos = spawnPos,
+                    team = idx % 2
                 )
             }
 
@@ -983,12 +984,16 @@ class LanHostServer(
         val connected = slots.values.filter { it.info.isConnected }
         if (roomSnapshot.winCondition == PvpWinCondition.LAST_STANDING) {
             val standing = connected.filter { !it.info.isEliminated }
-            if (connected.size >= 2 && standing.size <= 1) {
+            val teamMode = roomSnapshot.matchMode == LanMatchMode.TEAM
+            val sidesLeft = if (teamMode) standing.map { it.info.team }.distinct().size else standing.size
+            if (connected.size >= 2 && sidesLeft <= 1) {
                 val winner = standing.firstOrNull()
                 matchFinished = true
                 matchVictory = true
                 matchWinnerId = winner?.info?.playerId.orEmpty()
-                matchWinnerReasonFa = if (winner != null) {
+                matchWinnerReasonFa = if (teamMode && winner != null) {
+                    "برنده: تیم ${if (winner.info.team == 0) "آبی" else "قرمز"}"
+                } else if (winner != null) {
                     "آخرین بازمانده: ${winner.info.callsign}"
                 } else {
                     "نبرد بدون بازمانده به پایان رسید"
@@ -1003,11 +1008,24 @@ class LanHostServer(
                     .thenByDescending { it.info.score }
                     .thenByDescending { it.info.hp + it.info.shield }
             )
-            val winner = ranked.firstOrNull()
+            var winner = ranked.firstOrNull()
+            var teamResult: String? = null
+            if (roomSnapshot.matchMode == LanMatchMode.TEAM) {
+                val kills = IntArray(2)
+                slots.values.forEach { kills[it.info.team] += it.info.kills }
+                if (kills[0] == kills[1]) {
+                    winner = null
+                    teamResult = "مساوی: ${kills[0]} - ${kills[1]}"
+                } else {
+                    val best = if (kills[0] > kills[1]) 0 else 1
+                    winner = ranked.firstOrNull { it.info.team == best }
+                    teamResult = "برنده: تیم ${if (best == 0) "آبی" else "قرمز"} (${kills[best]} - ${kills[1 - best]})"
+                }
+            }
             matchFinished = true
             matchVictory = true
             matchWinnerId = winner?.info?.playerId.orEmpty()
-            matchWinnerReasonFa = if (winner != null) {
+            matchWinnerReasonFa = teamResult ?: if (winner != null) {
                 "برنده رقابت: ${winner.info.callsign}"
             } else {
                 "پایان زمان مسابقه"
@@ -1183,6 +1201,7 @@ class LanHostServer(
 
         for (candidate in slots.values) {
             if (candidate.info.playerId == shooter.info.playerId) continue
+            if (roomSnapshot.matchMode == LanMatchMode.TEAM && candidate.info.team == shooter.info.team) continue
             if (!candidate.info.isConnected || candidate.info.isDowned || candidate.info.isEliminated) continue
             val bodyCenter = candidate.info.pos
             val headCenter = Vec3(bodyCenter.x, bodyCenter.y + 0.35f, bodyCenter.z)
@@ -1237,7 +1256,7 @@ class LanHostServer(
 
         if (hp <= 0 && !target.info.isDowned) {
             val newDeaths = target.info.deaths + 1
-            if (roomSnapshot.matchMode == LanMatchMode.PVP) {
+            if (roomSnapshot.matchMode != LanMatchMode.COOP) {
                 val eliminated = roomSnapshot.winCondition == PvpWinCondition.LAST_STANDING
                 target.respawnTimerMs = if (eliminated) 0L else 3000L
                 target.info = target.info.copy(

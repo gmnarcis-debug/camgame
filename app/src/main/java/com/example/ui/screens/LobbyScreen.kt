@@ -298,8 +298,8 @@ fun LobbyScreen(
                     GameMode.PRACTICE_RANGE -> Icons.Default.TrackChanges
                 }
                 GlassCard(
-                    borderColor = if (isSelected) mode.accentColor else Color(0x332979FF),
-                    containerColor = if (isSelected) mode.accentColor.copy(alpha = 0.18f) else Color(0xAA0C1D36),
+                    borderColor = if (isSelected) mode.accentColor else Color(0x337C8CFF),
+                    containerColor = if (isSelected) mode.accentColor.copy(alpha = 0.18f) else Color(0xAA212536),
                     cornerRadius = 14.dp,
                     onClick = { onSelectMode(mode) },
                     modifier = Modifier
@@ -403,7 +403,7 @@ fun LobbyScreen(
             }
 
             GlassCard(
-                borderColor = if (playerState.evenFooting) NeonGreen.copy(alpha = 0.65f) else Color(0x382979FF),
+                borderColor = if (playerState.evenFooting) NeonGreen.copy(alpha = 0.65f) else Color(0x387C8CFF),
                 cornerRadius = 14.dp,
                 modifier = Modifier.weight(1f)
             ) {
@@ -469,8 +469,8 @@ fun LobbyScreen(
                         DifficultyLevel.HARD -> Icons.Default.Whatshot
                     }
                     GlassCard(
-                        borderColor = if (isSelected) level.accentColor else Color(0x332979FF),
-                        containerColor = if (isSelected) level.accentColor.copy(alpha = 0.20f) else Color(0xAA0C1D36),
+                        borderColor = if (isSelected) level.accentColor else Color(0x337C8CFF),
+                        containerColor = if (isSelected) level.accentColor.copy(alpha = 0.20f) else Color(0xAA212536),
                         cornerRadius = 13.dp,
                         onClick = {
                             coroutineScope.launch { prefsRepo.setDifficulty(level) }
@@ -605,7 +605,7 @@ fun LobbyScreen(
     }
 
     BoxWithConstraints(modifier = modifier.fillMaxSize()) {
-        val isLandscape = maxWidth >= 560.dp && maxWidth > maxHeight
+        val isLandscape = maxWidth >= 440.dp && maxWidth > maxHeight
 
         LazyColumn(
             modifier = Modifier.fillMaxSize(),
@@ -620,6 +620,7 @@ fun LobbyScreen(
             item { topHeader() }
 
             if (isLandscape) {
+                // Everything needed to start a match fits on the first screen.
                 item {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
@@ -627,23 +628,23 @@ fun LobbyScreen(
                         verticalAlignment = Alignment.Top
                     ) {
                         Column(
-                            modifier = Modifier.weight(1.08f),
+                            modifier = Modifier.weight(1.1f),
                             verticalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
-                            heroBanner(88.dp)
                             modeHeader()
                             modeCardsRow()
+                            difficultySection()
                         }
                         Column(
                             modifier = Modifier.weight(1f),
                             verticalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
-                            difficultySection()
                             loadoutRow()
-                            actionButtons(true)
+                            actionButtons(false)
                         }
                     }
                 }
+                item { heroBanner(96.dp) }
             } else {
                 item { heroBanner(118.dp) }
                 item { modeHeader() }

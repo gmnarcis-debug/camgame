@@ -175,7 +175,7 @@ fun MultiplayerBattleScreen(
     // PvP spawns sit around the room centre, so "straight ahead" at calibration must point
     // at the centre for each player; otherwise a face-to-face opponent appears behind one of them.
     val homeYawDeg = me?.pos
-        ?.takeIf { battle?.matchMode == LanMatchMode.PVP && (it.x != 0f || it.z != 0f) }
+        ?.takeIf { battle?.matchMode != LanMatchMode.COOP && (it.x != 0f || it.z != 0f) }
         ?.let { Math.toDegrees(kotlin.math.atan2(-it.x.toDouble(), it.z.toDouble())).toFloat() }
         ?: 0f
     val roomAimYawDeg = MpSpatialMath.normalizeAngle(aimYawDeg + homeYawDeg)
@@ -205,7 +205,7 @@ fun MultiplayerBattleScreen(
             allPlayers = battle?.players.orEmpty(),
             smoothedRemotePlayers = smoothedRemotePlayers,
             enemies = battle?.enemies.orEmpty(),
-            isPvp = battle?.matchMode == LanMatchMode.PVP,
+            isPvp = battle?.matchMode != LanMatchMode.COOP,
             maxRangeMeters = RadarMath.DEFAULT_MULTIPLAYER_RANGE_METERS
         )
     }
@@ -427,7 +427,8 @@ fun MultiplayerBattleScreen(
                     marginDeg = 14f
                 )
                 if (!proj.isDegenerate && proj.inRenderMargin) {
-                    val isRival = battle?.matchMode == LanMatchMode.PVP
+                    val isRival = battle?.matchMode == LanMatchMode.PVP ||
+                        (battle?.matchMode == LanMatchMode.TEAM && other.team != me?.team)
                     val spriteSizeDp = MpSpatialMath.playerSpriteSizeDp(proj.distanceMeters)
                     val halfPlayerW = with(density) { (spriteSizeDp.dp.toPx() * 0.5f) }
                     val halfPlayerH = with(density) { ((spriteSizeDp + 22f).dp.toPx() * 0.5f) }
@@ -496,14 +497,16 @@ fun MultiplayerBattleScreen(
                     // Mode + Timer + Score Pill
                     GlassCard(borderColor = NeonCyan.copy(alpha = 0.55f), cornerRadius = 14.dp) {
                         Column(modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)) {
-                            val modeTitle = if (battle?.matchMode == LanMatchMode.PVP) "رقابت PvP" else "همکاری • موج ${(battle?.wave ?: 1).fa()}"
+                            val modeTitle = if (battle?.matchMode == LanMatchMode.TEAM) {
+                                if (me?.team == 1) "شما: تیم قرمز" else "شما: تیم آبی"
+                            } else if (battle?.matchMode != LanMatchMode.COOP) "رقابت PvP" else "همکاری • موج ${(battle?.wave ?: 1).fa()}"
                             Text(
                                 text = "$modeTitle • ${formatTime(battle?.timerSec ?: 0)}",
                                 style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
                                 color = NeonCyan
                             )
                             Text(
-                                text = if (battle?.matchMode == LanMatchMode.PVP) {
+                                text = if (battle?.matchMode != LanMatchMode.COOP) {
                                     "حذف: ${(me?.kills ?: 0).fa()} • مرگ: ${(me?.deaths ?: 0).fa()} • امتیاز: ${(me?.score ?: 0).fa()}"
                                 } else {
                                     "امتیاز تیم: ${(battle?.teamScore ?: 0).fa()} • شما: ${(me?.score ?: 0).fa()}"
@@ -662,7 +665,7 @@ fun MultiplayerBattleScreen(
                             textAlign = TextAlign.Center
                         )
                     }
-                } else if (battle?.matchMode == LanMatchMode.PVP) {
+                } else if (battle?.matchMode != LanMatchMode.COOP) {
                     val top = battle.players.sortedWith(compareByDescending<LanPlayerInfo> { it.kills }.thenByDescending { it.score })
                     Row(
                         modifier = Modifier.fillMaxWidth(),
@@ -670,7 +673,7 @@ fun MultiplayerBattleScreen(
                     ) {
                         top.take(4).forEachIndexed { idx, p ->
                             GlassCard(
-                                borderColor = if (p.playerId == localId) NeonCyan else Color(0x442979FF),
+                                borderColor = if (p.playerId == localId) NeonCyan else Color(0x447C8CFF),
                                 cornerRadius = 10.dp,
                                 modifier = Modifier.weight(1f)
                             ) {
@@ -736,7 +739,7 @@ fun MultiplayerBattleScreen(
                         Text(
                             text = when {
                                 me.isEliminated -> "از دور مسابقه حذف شدید — منتظر پایان نبرد باشید"
-                                battle.matchMode == LanMatchMode.PVP -> "بازگشت به میدان تا ${me.respawnInSec.fa()} ثانیه دیگر..."
+                                battle.matchMode != LanMatchMode.COOP -> "بازگشت به میدان تا ${me.respawnInSec.fa()} ثانیه دیگر..."
                                 else -> "زمین‌گیر شدید! منتظر احیای هم‌تیمی باشید"
                             },
                             style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
@@ -755,7 +758,7 @@ fun MultiplayerBattleScreen(
                     horizontalArrangement = Arrangement.SpaceBetween
                 ) {
                     // HP / Shield / Ammo card
-                    GlassCard(borderColor = Color(0x552979FF), cornerRadius = 14.dp) {
+                    GlassCard(borderColor = Color(0x557C8CFF), cornerRadius = 14.dp) {
                         Column(
                             modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
                             verticalArrangement = Arrangement.spacedBy(4.dp)
@@ -895,7 +898,7 @@ fun MultiplayerBattleScreen(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .clip(RoundedCornerShape(10.dp))
-                                .background(if (p.playerId == localId) NeonCyan.copy(alpha = 0.14f) else Color(0xFF0A1A30))
+                                .background(if (p.playerId == localId) NeonCyan.copy(alpha = 0.14f) else Color(0xFF1B1E2D))
                                 .padding(horizontal = 10.dp, vertical = 6.dp),
                             horizontalArrangement = Arrangement.SpaceBetween
                         ) {

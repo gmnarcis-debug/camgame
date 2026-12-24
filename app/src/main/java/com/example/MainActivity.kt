@@ -1,8 +1,19 @@
 package com.example
 
-import androidx.compose.material3.NavigationRail
-import androidx.compose.material3.NavigationRailItem
-import androidx.compose.material3.NavigationRailItemDefaults
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.semantics.Role
+import com.example.ui.theme.CyberVoid
+import com.example.ui.theme.TextPrimary
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxHeight
@@ -216,38 +227,7 @@ private fun RedLineApp(viewModel: AppViewModel = viewModel()) {
             CyberBackdrop(modifier = Modifier.fillMaxSize()) {
                 // Landscape game: a side rail leaves the full height to the content.
                 Row(modifier = Modifier.fillMaxSize()) {
-                    NavigationRail(
-                        containerColor = CyberNavyDeep.copy(alpha = 0.94f),
-                        windowInsets = WindowInsets.statusBars
-                            .union(WindowInsets.navigationBars)
-                            .union(WindowInsets.displayCutout)
-                            .only(WindowInsetsSides.Start + WindowInsetsSides.Vertical)
-                    ) {
-                        Column(modifier = Modifier.verticalScroll(rememberScrollState())) {
-                            MainTab.entries.forEach { tab ->
-                                val selected = tab == currentTab
-                                NavigationRailItem(
-                                    selected = selected,
-                                    onClick = { currentTab = tab },
-                                    icon = {
-                                        Icon(
-                                            imageVector = if (selected) tab.selectedIcon else tab.unselectedIcon,
-                                            contentDescription = stringResource(tab.labelRes)
-                                        )
-                                    },
-                                    label = { Text(stringResource(tab.labelRes), maxLines = 1) },
-                                    colors = NavigationRailItemDefaults.colors(
-                                        selectedIconColor = CyberNavyDeep,
-                                        selectedTextColor = NeonCyan,
-                                        indicatorColor = NeonCyan,
-                                        unselectedIconColor = TextSecondary,
-                                        unselectedTextColor = TextSecondary
-                                    ),
-                                    modifier = Modifier.testTag(tab.tag)
-                                )
-                            }
-                        }
-                    }
+                    MainSidebar(current = currentTab, onSelect = { currentTab = it })
                     Box(
                         modifier = Modifier
                             .weight(1f)
@@ -300,6 +280,63 @@ private fun RedLineApp(viewModel: AppViewModel = viewModel()) {
                         }
                     }
                 }
+            }
+        }
+    }
+}
+
+/** Persistent side menu: every section is one tap away, with a full-width touch target. */
+@Composable
+private fun MainSidebar(current: MainTab, onSelect: (MainTab) -> Unit) {
+    Column(
+        modifier = Modifier
+            .fillMaxHeight()
+            .background(CyberNavyDeep)
+            .windowInsetsPadding(
+                WindowInsets.statusBars
+                    .union(WindowInsets.navigationBars)
+                    .union(WindowInsets.displayCutout)
+                    .only(WindowInsetsSides.Start + WindowInsetsSides.Vertical)
+            )
+            .width(152.dp)
+            .verticalScroll(rememberScrollState())
+            .padding(horizontal = 10.dp, vertical = 12.dp),
+        verticalArrangement = Arrangement.spacedBy(4.dp)
+    ) {
+        Text(
+            text = stringResource(R.string.app_name),
+            style = MaterialTheme.typography.titleMedium,
+            color = TextPrimary,
+            maxLines = 2,
+            modifier = Modifier.padding(start = 12.dp, bottom = 8.dp)
+        )
+        MainTab.entries.forEach { tab ->
+            val selected = tab == current
+            val tint = if (selected) CyberVoid else TextSecondary
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(48.dp)
+                    .clip(RoundedCornerShape(12.dp))
+                    .background(if (selected) NeonCyan else Color.Transparent)
+                    .selectable(selected = selected, role = Role.Tab, onClick = { onSelect(tab) })
+                    .testTag(tab.tag)
+                    .padding(horizontal = 12.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                Icon(
+                    imageVector = if (selected) tab.selectedIcon else tab.unselectedIcon,
+                    contentDescription = null,
+                    tint = tint,
+                    modifier = Modifier.size(22.dp)
+                )
+                Text(
+                    text = stringResource(tab.labelRes),
+                    style = MaterialTheme.typography.labelLarge,
+                    color = tint,
+                    maxLines = 1
+                )
             }
         }
     }

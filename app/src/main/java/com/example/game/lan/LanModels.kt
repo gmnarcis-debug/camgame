@@ -36,6 +36,11 @@ enum class LanMatchMode(
         id = "pvp",
         titleFa = "رقابت (PvP)",
         descFa = "نبرد مستقیم بازیکنان با یکدیگر و جدول امتیاز زنده"
+    ),
+    TEAM(
+        id = "team",
+        titleFa = "نبرد تیمی",
+        descFa = "تیم آبی در برابر تیم قرمز، بدون آسیب به هم‌تیمی"
     );
 
     companion object {
@@ -96,7 +101,8 @@ data class LanPlayerInfo(
     val isDowned: Boolean = false,
     val isEliminated: Boolean = false,
     val respawnInSec: Int = 0,
-    val lastPingMs: Int = 0
+    val lastPingMs: Int = 0,
+    val team: Int = 0 // 0 = blue, 1 = red (TEAM mode only)
 )
 
 data class LanEnemySnapshot(
