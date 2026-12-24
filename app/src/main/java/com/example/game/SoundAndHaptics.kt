@@ -239,10 +239,13 @@ class SoundAndHaptics(context: Context) {
                 .setBufferSizeInBytes(pcm.size * 2)
                 .setTransferMode(AudioTrack.MODE_STATIC)
                 .build()
-            track.write(pcm, 0, pcm.size)
-            track.play()
-            Thread.sleep(durationMs.toLong() + 25L)
-            track.release()
+            try {
+                track.write(pcm, 0, pcm.size)
+                track.play()
+                Thread.sleep(durationMs.toLong() + 25L)
+            } finally {
+                track.release()
+            }
         } catch (_: Exception) {
             // Safe ignore if audio device is unavailable.
         }

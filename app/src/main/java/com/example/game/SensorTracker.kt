@@ -66,13 +66,13 @@ class SensorTracker(
         when (rotation) {
             Surface.ROTATION_90 -> SensorManager.remapCoordinateSystem(
                 rotationMatrix,
-                SensorManager.AXIS_Y,
+                SensorManager.AXIS_Z,
                 SensorManager.AXIS_MINUS_X,
                 remappedMatrix
             )
             Surface.ROTATION_270 -> SensorManager.remapCoordinateSystem(
                 rotationMatrix,
-                SensorManager.AXIS_MINUS_Y,
+                SensorManager.AXIS_MINUS_Z,
                 SensorManager.AXIS_X,
                 remappedMatrix
             )

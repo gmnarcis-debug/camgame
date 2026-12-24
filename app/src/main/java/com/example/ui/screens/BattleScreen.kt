@@ -1,5 +1,11 @@
 package com.example.ui.screens
 
+import com.example.BuildConfig
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.unit.LayoutDirection
 import android.Manifest
 import android.content.pm.PackageManager
 import android.hardware.display.DisplayManager
@@ -89,6 +95,7 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalLifecycleOwner
+import androidx.compose.ui.window.DialogProperties
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
@@ -407,21 +414,24 @@ fun BattleScreen(
 
                     // Recenter, Radar Debug & Pause controls
                     Row {
-                        IconButton(
-                            onClick = { showRadarDebug = !showRadarDebug },
-                            modifier = Modifier.testTag("radar_debug_toggle_button")
-                        ) {
-                            Icon(
-                                Icons.Default.BugReport,
-                                "دیباگ رادار",
-                                tint = if (showRadarDebug) NeonAmber else TextSecondary
-                            )
+                        if (BuildConfig.DEBUG) {
+                            IconButton(
+                                onClick = { showRadarDebug = !showRadarDebug },
+                                modifier = Modifier.testTag("radar_debug_toggle_button")
+                            ) {
+                                Icon(
+                                    Icons.Default.BugReport,
+                                    "دیباگ رادار",
+                                    tint = if (showRadarDebug) NeonAmber else TextSecondary
+                                )
+                            }
                         }
                         IconButton(
                             onClick = {
                                 if (effectiveRenderMode == BattleRenderMode.ARCORE_3D) {
                                     arController.requestResetAnchors?.invoke()
                                 } else {
+                                    battleEngine.resetTouchAim()
                                     sensorTracker.recenter()
                                 }
                             },
@@ -673,6 +683,13 @@ fun BattleScreen(
                             .testTag("defuse_bomb_button"),
                         contentAlignment = Alignment.Center
                     ) {
+                        Box(
+                            modifier = Modifier
+                                .align(Alignment.CenterStart)
+                                .fillMaxHeight()
+                                .fillMaxWidth(uiState.bombDefuseProgress.coerceIn(0f, 1f))
+                                .background(NeonGreen.copy(alpha = 0.35f))
+                        )
                         val pct = (uiState.bombDefuseProgress * 100).toInt()
                         Text(
                             text = if (uiState.isDefusingBomb) "در حال خنثی‌سازی... ${formatPercent(pct)}" else "نگه دارید برای خنثی‌سازی بمب",
@@ -695,35 +712,40 @@ fun BattleScreen(
                         battleEngine.throwGear(type)
                     }
                 }
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(10.dp, Alignment.CenterHorizontally)
-                ) {
-                    ThrowableChip(
-                        type = ThrowableType.FRAG,
-                        icon = Icons.Default.LocalFireDepartment,
-                        remainingMs = uiState.cooldownFragMs,
-                        onClick = { onThrow(ThrowableType.FRAG) }
-                    )
-                    ThrowableChip(
-                        type = ThrowableType.FLASH,
-                        icon = Icons.Default.FlashOn,
-                        remainingMs = uiState.cooldownFlashMs,
-                        onClick = { onThrow(ThrowableType.FLASH) }
-                    )
-                    ThrowableChip(
-                        type = ThrowableType.EMP,
-                        icon = Icons.Default.Bolt,
-                        remainingMs = uiState.cooldownEmpMs,
-                        onClick = { onThrow(ThrowableType.EMP) }
-                    )
+                val wideHud = LocalConfiguration.current.screenWidthDp >= 700
+                val throwables: @Composable (Modifier) -> Unit = { slot ->
+                    Row(
+                        modifier = slot,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally)
+                    ) {
+                        ThrowableChip(
+                            type = ThrowableType.FRAG,
+                            icon = Icons.Default.LocalFireDepartment,
+                            remainingMs = uiState.cooldownFragMs,
+                            onClick = { onThrow(ThrowableType.FRAG) }
+                        )
+                        ThrowableChip(
+                            type = ThrowableType.FLASH,
+                            icon = Icons.Default.FlashOn,
+                            remainingMs = uiState.cooldownFlashMs,
+                            onClick = { onThrow(ThrowableType.FLASH) }
+                        )
+                        ThrowableChip(
+                            type = ThrowableType.EMP,
+                            icon = Icons.Default.Bolt,
+                            remainingMs = uiState.cooldownEmpMs,
+                            onClick = { onThrow(ThrowableType.EMP) }
+                        )
+                    }
                 }
+                if (!wideHud) throwables(Modifier.fillMaxWidth())
 
                 // Weapon info + Fire / Reload / Scope / Switch
+                CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween
+                    horizontalArrangement = Arrangement.spacedBy(10.dp, Alignment.CenterHorizontally)
                 ) {
                     // Left cluster: Weapon Card + Switch
                     GlassCard(
@@ -756,6 +778,8 @@ fun BattleScreen(
                         }
                     }
 
+                    if (wideHud) throwables(Modifier.weight(1f)) else Spacer(Modifier.weight(1f))
+
                     // Secondary actions: Flashlight, Scope & Reload
                     Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                         CircleHudAction(
@@ -784,7 +808,7 @@ fun BattleScreen(
                     // Big Neon Trigger Fire Button
                     Box(
                         modifier = Modifier
-                            .size(76.dp)
+                            .size(84.dp)
                             .clip(CircleShape)
                             .background(
                                 Brush.radialGradient(
@@ -824,6 +848,7 @@ fun BattleScreen(
                         )
                     }
                 }
+                }
             }
         }
 
@@ -831,6 +856,7 @@ fun BattleScreen(
         if (uiState.isPaused && uiState.summary == null) {
             AlertDialog(
                 onDismissRequest = { battleEngine.togglePause(false) },
+                properties = DialogProperties(dismissOnClickOutside = false),
                 containerColor = CyberGlassStrong,
                 title = { Text("توقف نبرد", color = TextPrimary, fontWeight = FontWeight.Bold) },
                 text = { Text("می‌خواهید مأموریت را ادامه دهید یا به منوی اصلی بازگردید؟", color = TextSecondary) },
@@ -853,6 +879,7 @@ fun BattleScreen(
         uiState.summary?.let { summary ->
             AlertDialog(
                 onDismissRequest = onExitBattle,
+                properties = DialogProperties(dismissOnClickOutside = false),
                 containerColor = CyberGlassStrong,
                 title = {
                     Text(

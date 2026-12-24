@@ -193,6 +193,8 @@ class BattleEngine(
         spawnCooldownMs = 1200L
         bombTickAccumMs = 0L
         summaryReported = false
+        touchYawOffset = 0f
+        touchPitchOffset = 0f
         activeDifficulty = difficulty
         activeLowEffects = lowEffectsMode
 
@@ -228,14 +230,30 @@ class BattleEngine(
         )
     }
 
+    // Touch drag is kept as an offset so the next sensor sample does not undo it.
+    private var touchYawOffset = 0f
+    private var touchPitchOffset = 0f
+
+    fun resetTouchAim() {
+        touchYawOffset = 0f
+        touchPitchOffset = 0f
+    }
+
     fun updateOrientation(yawDeg: Float, pitchDeg: Float) {
         _state.update { s ->
             if (!s.isRunning || s.isPaused) s
-            else s.copy(yawDeg = SensorTracker.normalizeAngle(yawDeg), pitchDeg = pitchDeg.coerceIn(-55f, 55f))
+            else s.copy(
+                yawDeg = SensorTracker.normalizeAngle(yawDeg + touchYawOffset),
+                pitchDeg = (pitchDeg + touchPitchOffset).coerceIn(-55f, 55f)
+            )
         }
     }
 
     fun applyTouchPan(deltaYawDeg: Float, deltaPitchDeg: Float) {
+        val current = _state.value
+        if (!current.isRunning || current.isPaused) return
+        touchYawOffset += deltaYawDeg
+        touchPitchOffset = (touchPitchOffset + deltaPitchDeg).coerceIn(-104f, 104f)
         _state.update { s ->
             if (!s.isRunning || s.isPaused) s
             else s.copy(
@@ -246,7 +264,7 @@ class BattleEngine(
     }
 
     fun togglePause(paused: Boolean) {
-        _state.update { it.copy(isPaused = paused) }
+        _state.update { it.copy(isPaused = paused, isDefusingBomb = it.isDefusingBomb && !paused) }
     }
 
     fun toggleScope() {
@@ -767,7 +785,7 @@ class BattleEngine(
     }
 
     fun step(deltaMsRaw: Long, useSpatialAim: Boolean = false, onFinished: (BattleSummary) -> Unit) {
-        val dt = deltaMsRaw.coerceIn(8L, 64L)
+        val dt = deltaMsRaw.coerceIn(1L, 64L)
         val s = _state.value
         if (!s.isRunning || s.isPaused || s.summary != null) return
 

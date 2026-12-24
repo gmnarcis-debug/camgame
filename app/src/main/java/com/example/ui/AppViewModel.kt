@@ -186,8 +186,12 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
+    private var dropInFlight = false
+
     fun openSupplyDrop(cost: Int = 150) {
-        viewModelScope.launch {
+        if (dropInFlight) return
+        dropInFlight = true
+        val job = viewModelScope.launch {
             val state = playerState.value
             if (state.coins < cost) {
                 _toastMessage.value = "سکه کافی نیست! با بازی کردن سکه جمع‌آوری کنید."
@@ -227,6 +231,7 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
                 }
             }
         }
+        job.invokeOnCompletion { dropInFlight = false }
     }
 
     fun recordBattleResult(

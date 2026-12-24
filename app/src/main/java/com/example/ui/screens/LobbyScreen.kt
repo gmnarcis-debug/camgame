@@ -537,10 +537,10 @@ fun LobbyScreen(
         }
     }
 
-    val actionButtons: @Composable () -> Unit = {
-        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+    val actionButtons: @Composable (Boolean) -> Unit = { compact ->
+        val startButton: @Composable (Modifier) -> Unit = { slot ->
             NeonGradientButton(
-                text = "شروع نبرد (${selectedMode.titleFa} • ${playerState.difficulty.titleFa})",
+                text = if (compact) "شروع نبرد" else "شروع نبرد (${selectedMode.titleFa} • ${playerState.difficulty.titleFa})",
                 icon = Icons.Default.PlayArrow,
                 colors = listOf(NeonCyan, ElectricBlue),
                 onClick = {
@@ -550,20 +550,20 @@ fun LobbyScreen(
                         onStartBattle()
                     }
                 },
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(48.dp)
+                modifier = slot
+                    .height(52.dp)
                     .testTag("start_battle_button")
             )
+        }
+        val multiplayerButton: @Composable (Modifier) -> Unit = { slot ->
             if (onOpenMultiplayer != null) {
                 GlassCard(
                     borderColor = NeonGreen.copy(alpha = 0.55f),
                     containerColor = NeonGreen.copy(alpha = 0.12f),
                     cornerRadius = 14.dp,
                     onClick = onOpenMultiplayer,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(48.dp)
+                    modifier = slot
+                        .height(52.dp)
                         .testTag("open_multiplayer_button")
                 ) {
                     Row(
@@ -581,7 +581,7 @@ fun LobbyScreen(
                         )
                         Spacer(modifier = Modifier.width(8.dp))
                         Text(
-                            text = "نبرد چندنفره آفلاین (Co-op / PvP)",
+                            text = if (compact) "چندنفره" else "نبرد چندنفره آفلاین (Co-op / PvP)",
                             style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
                             color = TextPrimary,
                             maxLines = 1,
@@ -589,6 +589,17 @@ fun LobbyScreen(
                         )
                     }
                 }
+            }
+        }
+        if (compact) {
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                startButton(Modifier.weight(1.5f))
+                multiplayerButton(Modifier.weight(1f))
+            }
+        } else {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                startButton(Modifier.fillMaxWidth())
+                multiplayerButton(Modifier.fillMaxWidth())
             }
         }
     }
@@ -619,7 +630,7 @@ fun LobbyScreen(
                             modifier = Modifier.weight(1.08f),
                             verticalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
-                            heroBanner(104.dp)
+                            heroBanner(88.dp)
                             modeHeader()
                             modeCardsRow()
                         }
@@ -629,7 +640,7 @@ fun LobbyScreen(
                         ) {
                             difficultySection()
                             loadoutRow()
-                            actionButtons()
+                            actionButtons(true)
                         }
                     }
                 }
@@ -639,7 +650,7 @@ fun LobbyScreen(
                 item { modeCardsRow() }
                 item { loadoutRow() }
                 item { difficultySection() }
-                item { actionButtons() }
+                item { actionButtons(false) }
             }
 
             // Permanent showcase of all four Redline Soft apps on Cafe Bazaar
