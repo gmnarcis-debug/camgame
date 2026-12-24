@@ -665,7 +665,7 @@ fun MultiplayerBattleScreen(
                             textAlign = TextAlign.Center
                         )
                     }
-                } else if (battle?.matchMode != LanMatchMode.COOP) {
+                } else if (battle != null && battle.matchMode != LanMatchMode.COOP) {
                     val top = battle.players.sortedWith(compareByDescending<LanPlayerInfo> { it.kills }.thenByDescending { it.score })
                     Row(
                         modifier = Modifier.fillMaxWidth(),
