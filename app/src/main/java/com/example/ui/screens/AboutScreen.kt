@@ -4,6 +4,7 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -15,7 +16,9 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Code
 import androidx.compose.material.icons.filled.Email
@@ -53,124 +56,155 @@ import com.example.util.PersianUtils
 fun AboutScreen(modifier: Modifier = Modifier) {
     val context = LocalContext.current
 
-    LazyColumn(
-        modifier = modifier.fillMaxSize(),
-        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 20.dp, bottom = 28.dp),
-        verticalArrangement = Arrangement.spacedBy(14.dp),
-        horizontalAlignment = Alignment.CenterHorizontally
-    ) {
-        // Brand emblem header
-        item {
-            Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                Box(
-                    modifier = Modifier
-                        .size(98.dp)
-                        .clip(CircleShape)
-                        .border(2.dp, NeonCyan, CircleShape)
-                ) {
-                    Image(
-                        painter = painterResource(id = R.drawable.img_launcher_icon),
-                        contentDescription = stringResource(R.string.app_name),
-                        contentScale = ContentScale.Crop,
-                        modifier = Modifier.fillMaxSize()
-                    )
-                }
-                Spacer(modifier = Modifier.height(14.dp))
-                Text(
-                    text = stringResource(R.string.app_name),
-                    style = MaterialTheme.typography.headlineMedium.copy(fontWeight = FontWeight.Bold),
-                    color = TextPrimary,
-                    textAlign = TextAlign.Center
+    val brandHeader: @Composable (Boolean) -> Unit = { compact ->
+        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+            Box(
+                modifier = Modifier
+                    .size(if (compact) 74.dp else 98.dp)
+                    .clip(CircleShape)
+                    .border(2.dp, NeonCyan, CircleShape)
+            ) {
+                Image(
+                    painter = painterResource(id = R.drawable.img_launcher_icon),
+                    contentDescription = stringResource(R.string.app_name),
+                    contentScale = ContentScale.Crop,
+                    modifier = Modifier.fillMaxSize()
                 )
+            }
+            Spacer(modifier = Modifier.height(if (compact) 8.dp else 14.dp))
+            Text(
+                text = stringResource(R.string.app_name),
+                style = (if (compact) MaterialTheme.typography.titleLarge else MaterialTheme.typography.headlineMedium).copy(fontWeight = FontWeight.Bold),
+                color = TextPrimary,
+                textAlign = TextAlign.Center
+            )
+            Text(
+                text = "نسخه ۱.۰  •  ${stringResource(R.string.app_tagline)}",
+                style = MaterialTheme.typography.bodySmall,
+                color = NeonCyan,
+                textAlign = TextAlign.Center
+            )
+        }
+    }
+
+    val aboutDescriptionCard: @Composable () -> Unit = {
+        GlassCard(
+            borderColor = NeonCyan.copy(alpha = 0.55f),
+            cornerRadius = 20.dp,
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Column(modifier = Modifier.padding(14.dp)) {
                 Text(
-                    text = "نسخه ۱.۰  •  ${stringResource(R.string.app_tagline)}",
-                    style = MaterialTheme.typography.bodySmall,
+                    text = "درباره بازی",
+                    style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
                     color = NeonCyan
                 )
+                Spacer(modifier = Modifier.height(6.dp))
+                Text(
+                    text = stringResource(R.string.about_description),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = TextPrimary,
+                    textAlign = TextAlign.Start
+                )
             }
         }
+    }
 
-        // User-friendly Persian app description
-        item {
-            GlassCard(
-                borderColor = NeonCyan.copy(alpha = 0.55f),
-                cornerRadius = 22.dp,
+    val creditsSection: @Composable () -> Unit = {
+        Column(
+            modifier = Modifier.fillMaxWidth(),
+            verticalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            InfoRowCard(
+                icon = Icons.Default.Code,
+                label = "توسعه‌دهنده",
+                value = stringResource(R.string.developer_name),
+                accent = ElectricBlue
+            )
+            InfoRowCard(
+                icon = Icons.Default.Person,
+                label = "مدیریت",
+                value = stringResource(R.string.manager_name),
+                accent = NeonCyan
+            )
+        }
+    }
+
+    val actionsSection: @Composable () -> Unit = {
+        Column(
+            modifier = Modifier.fillMaxWidth(),
+            verticalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            NeonGradientButton(
+                text = stringResource(R.string.btn_contact_support),
+                icon = Icons.Default.Email,
+                colors = listOf(ElectricBlue, NeonCyan),
+                contentColor = CyberVoid,
+                onClick = { PersianUtils.openHiddenSupportEmail(context) },
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(48.dp)
+                    .testTag("about_support_button")
+            )
+            Text(
+                text = stringResource(R.string.support_hint),
+                style = MaterialTheme.typography.labelSmall,
+                color = TextSecondary,
+                textAlign = TextAlign.Center,
                 modifier = Modifier.fillMaxWidth()
+            )
+            NeonGradientButton(
+                text = stringResource(R.string.btn_rate_bazaar),
+                icon = Icons.Default.StarRate,
+                colors = listOf(NeonAmber, Color(0xFFFF8F00)),
+                contentColor = CyberVoid,
+                onClick = { PersianUtils.openBazaarComment(context) },
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(48.dp)
+                    .testTag("about_rate_bazaar_button")
+            )
+        }
+    }
+
+    BoxWithConstraints(modifier = modifier.fillMaxSize()) {
+        val isLandscape = maxWidth >= 560.dp && maxWidth > maxHeight
+        if (isLandscape) {
+            Row(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .verticalScroll(rememberScrollState())
+                    .padding(horizontal = 16.dp, vertical = 12.dp),
+                horizontalArrangement = Arrangement.spacedBy(16.dp),
+                verticalAlignment = Alignment.CenterVertically
             ) {
-                Column(modifier = Modifier.padding(18.dp)) {
-                    Text(
-                        text = "درباره بازی",
-                        style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
-                        color = NeonCyan
-                    )
-                    Spacer(modifier = Modifier.height(8.dp))
-                    Text(
-                        text = stringResource(R.string.about_description),
-                        style = MaterialTheme.typography.bodyLarge,
-                        color = TextPrimary,
-                        textAlign = TextAlign.Start
-                    )
+                Column(
+                    modifier = Modifier.weight(1f),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    brandHeader(true)
+                    aboutDescriptionCard()
+                }
+                Column(
+                    modifier = Modifier.weight(1f),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    creditsSection()
+                    actionsSection()
                 }
             }
-        }
-
-        // Developer & Manager credits
-        item {
-            Column(
-                modifier = Modifier.fillMaxWidth(),
-                verticalArrangement = Arrangement.spacedBy(10.dp)
+        } else {
+            LazyColumn(
+                modifier = Modifier.fillMaxSize(),
+                contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 20.dp, bottom = 28.dp),
+                verticalArrangement = Arrangement.spacedBy(14.dp),
+                horizontalAlignment = Alignment.CenterHorizontally
             ) {
-                InfoRowCard(
-                    icon = Icons.Default.Code,
-                    label = "توسعه‌دهنده",
-                    value = stringResource(R.string.developer_name),
-                    accent = ElectricBlue
-                )
-                InfoRowCard(
-                    icon = Icons.Default.Person,
-                    label = "مدیریت",
-                    value = stringResource(R.string.manager_name),
-                    accent = NeonCyan
-                )
-            }
-        }
-
-        // Action buttons: Hidden support email, Bazaar review
-        item {
-            Column(
-                modifier = Modifier.fillMaxWidth(),
-                verticalArrangement = Arrangement.spacedBy(10.dp)
-            ) {
-                NeonGradientButton(
-                    text = stringResource(R.string.btn_contact_support),
-                    icon = Icons.Default.Email,
-                    colors = listOf(ElectricBlue, NeonCyan),
-                    contentColor = CyberVoid,
-                    onClick = { PersianUtils.openHiddenSupportEmail(context) },
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .testTag("about_support_button")
-                )
-                Text(
-                    text = stringResource(R.string.support_hint),
-                    style = MaterialTheme.typography.labelSmall,
-                    color = TextSecondary,
-                    textAlign = TextAlign.Center,
-                    modifier = Modifier.fillMaxWidth()
-                )
-
-                Spacer(modifier = Modifier.height(2.dp))
-
-                NeonGradientButton(
-                    text = stringResource(R.string.btn_rate_bazaar),
-                    icon = Icons.Default.StarRate,
-                    colors = listOf(NeonAmber, Color(0xFFFF8F00)),
-                    contentColor = CyberVoid,
-                    onClick = { PersianUtils.openBazaarComment(context) },
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .testTag("about_rate_bazaar_button")
-                )
+                item { brandHeader(false) }
+                item { aboutDescriptionCard() }
+                item { creditsSection() }
+                item { actionsSection() }
             }
         }
     }

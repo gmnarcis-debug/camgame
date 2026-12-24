@@ -43,10 +43,14 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Bolt
+import androidx.compose.material.icons.filled.BugReport
 import androidx.compose.material.icons.filled.CenterFocusStrong
 import androidx.compose.material.icons.filled.FlashOn
 import androidx.compose.material.icons.filled.FlashlightOn
@@ -104,12 +108,15 @@ import com.example.game.SoundAndHaptics
 import com.example.game.ar.ArAvailabilityHelper
 import com.example.game.ar.BattleRenderMode
 import com.example.game.ar.SpatialTrackingStatus
+import com.example.game.ar.Vec3
+import com.example.game.radar.RadarMath
 import com.example.model.GameMode
 import com.example.model.RedlineApps
 import com.example.model.ThrowableType
 import com.example.model.WeaponComputedStats
 import com.example.ui.components.GlassCard
 import com.example.ui.components.NeonGradientButton
+import com.example.ui.components.RadarDebugPanel
 import com.example.ui.components.RedlineCompactPromoCard
 import com.example.ui.theme.CyberGlassStrong
 import com.example.ui.theme.CyberVoid
@@ -149,6 +156,7 @@ fun BattleScreen(
     var activeRenderMode by remember { mutableStateOf<BattleRenderMode?>(null) }
     var arTrackingStatus by remember { mutableStateOf(SpatialTrackingStatus()) }
     val arController = remember { ArCoreController() }
+    var showRadarDebug by remember { mutableStateOf(false) }
 
     val permissionLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.RequestPermission()
@@ -397,8 +405,18 @@ fun BattleScreen(
                         }
                     }
 
-                    // Recenter & Pause controls
+                    // Recenter, Radar Debug & Pause controls
                     Row {
+                        IconButton(
+                            onClick = { showRadarDebug = !showRadarDebug },
+                            modifier = Modifier.testTag("radar_debug_toggle_button")
+                        ) {
+                            Icon(
+                                Icons.Default.BugReport,
+                                "دیباگ رادار",
+                                tint = if (showRadarDebug) NeonAmber else TextSecondary
+                            )
+                        }
                         IconButton(
                             onClick = {
                                 if (effectiveRenderMode == BattleRenderMode.ARCORE_3D) {
@@ -418,6 +436,19 @@ fun BattleScreen(
                             Icon(Icons.Default.Pause, "توقف بازی", tint = TextPrimary)
                         }
                     }
+                }
+
+                if (showRadarDebug) {
+                    val radarReport = remember(uiState.entities, uiState.thrownGrenades, uiState.yawDeg) {
+                        RadarMath.buildSinglePlayerRadar(
+                            viewerPos = Vec3.ZERO,
+                            viewerYawDeg = uiState.yawDeg,
+                            entities = uiState.entities,
+                            grenadePositions = uiState.thrownGrenades.map { it.localPos },
+                            maxRangeMeters = RadarMath.DEFAULT_SINGLEPLAYER_RANGE_METERS
+                        )
+                    }
+                    RadarDebugPanel(report = radarReport)
                 }
 
                 // Health & Shield Mini HUD + Virtual Arena Indicator
@@ -831,7 +862,10 @@ fun BattleScreen(
                     )
                 },
                 text = {
-                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Column(
+                        modifier = Modifier.verticalScroll(rememberScrollState()),
+                        verticalArrangement = Arrangement.spacedBy(5.dp)
+                    ) {
                         val animFinalScore by animateIntAsState(
                             targetValue = summary.score,
                             animationSpec = tween(650, easing = FastOutSlowInEasing),
@@ -859,7 +893,7 @@ fun BattleScreen(
                         SummaryRow("دقت تیراندازی", formatPercent(summary.accuracyPercent), ElectricBlue)
                         SummaryRow("پاداش XP", "+${animXp.fa()}", NeonCyan)
                         SummaryRow("سکه دریافتی", "+${animCoins.fa()}", NeonAmber)
-                        Spacer(modifier = Modifier.height(6.dp))
+                        Spacer(modifier = Modifier.height(4.dp))
                         val promoApp = RedlineApps.all[(summary.score + summary.eliminations) % RedlineApps.all.size]
                         RedlineCompactPromoCard(
                             app = promoApp,
@@ -991,39 +1025,44 @@ private fun CameraPermissionGate(
             modifier = Modifier
                 .fillMaxSize()
                 .safeDrawingPadding()
-                .padding(24.dp),
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = 24.dp, vertical = 12.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.Center
         ) {
             GlassCard(
                 borderColor = NeonCyan,
                 containerColor = CyberGlassStrong,
-                cornerRadius = 24.dp
+                cornerRadius = 24.dp,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .widthIn(max = 520.dp)
             ) {
                 Column(
-                    modifier = Modifier.padding(22.dp),
+                    modifier = Modifier.padding(18.dp),
                     horizontalAlignment = Alignment.CenterHorizontally
                 ) {
                     Icon(
                         imageVector = Icons.Default.Videocam,
                         contentDescription = null,
                         tint = NeonCyan,
-                        modifier = Modifier.size(48.dp)
+                        modifier = Modifier.size(44.dp)
                     )
-                    Spacer(modifier = Modifier.height(12.dp))
+                    Spacer(modifier = Modifier.height(8.dp))
                     Text(
                         text = stringResource(R.string.camera_permission_title),
                         style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold),
-                        color = TextPrimary
+                        color = TextPrimary,
+                        textAlign = TextAlign.Center
                     )
-                    Spacer(modifier = Modifier.height(8.dp))
+                    Spacer(modifier = Modifier.height(6.dp))
                     Text(
                         text = stringResource(R.string.camera_permission_desc),
                         style = MaterialTheme.typography.bodyMedium,
                         color = TextSecondary,
                         textAlign = TextAlign.Center
                     )
-                    Spacer(modifier = Modifier.height(20.dp))
+                    Spacer(modifier = Modifier.height(14.dp))
                     NeonGradientButton(
                         text = stringResource(R.string.camera_grant_btn),
                         icon = Icons.Default.Security,
@@ -1032,7 +1071,7 @@ private fun CameraPermissionGate(
                             .fillMaxWidth()
                             .testTag("grant_camera_button")
                     )
-                    Spacer(modifier = Modifier.height(10.dp))
+                    Spacer(modifier = Modifier.height(8.dp))
                     NeonGradientButton(
                         text = stringResource(R.string.virtual_arena_btn),
                         colors = listOf(Color(0xFF1A3A63), Color(0xFF122847)),
@@ -1042,7 +1081,7 @@ private fun CameraPermissionGate(
                             .fillMaxWidth()
                             .testTag("enter_virtual_arena_button")
                     )
-                    Spacer(modifier = Modifier.height(6.dp))
+                    Spacer(modifier = Modifier.height(4.dp))
                     TextButton(onClick = onBackClick) {
                         Text("بازگشت", color = TextSecondary)
                     }

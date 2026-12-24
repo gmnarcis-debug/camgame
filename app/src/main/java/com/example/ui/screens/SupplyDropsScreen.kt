@@ -26,7 +26,9 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Bolt
 import androidx.compose.material.icons.filled.CardGiftcard
@@ -54,6 +56,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.R
 import com.example.data.PlayerState
@@ -98,155 +101,220 @@ fun SupplyDropsScreen(
     val unlockedBadges = playerState.unlockedBadges.size
     val totalBadges = BadgeCatalog.all.size
 
-    LazyColumn(
-        modifier = modifier.fillMaxSize(),
-        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 24.dp),
-        verticalArrangement = Arrangement.spacedBy(14.dp)
-    ) {
-        item { TopResourceBar(coins = playerState.coins, level = rank.level) }
+    val crateShowcaseCard: @Composable (Boolean) -> Unit = { compact ->
+        GlassCard(
+            borderColor = NeonCyan.copy(alpha = 0.7f),
+            cornerRadius = 20.dp
+        ) {
+            Column(modifier = Modifier.padding(if (compact) 12.dp else 16.dp)) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(if (compact) 114.dp else 170.dp)
+                        .scale(crateScale)
+                        .clip(RoundedCornerShape(16.dp))
+                        .border(1.dp, ElectricBlue.copy(alpha = 0.6f), RoundedCornerShape(16.dp))
+                ) {
+                    Image(
+                        painter = painterResource(id = R.drawable.img_supply_drop),
+                        contentDescription = "صندوق تجهیزات سایبرپانک",
+                        contentScale = ContentScale.Crop,
+                        modifier = Modifier.fillMaxSize()
+                    )
+                    Box(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .background(
+                                Brush.verticalGradient(
+                                    listOf(Color.Transparent, CyberVoid.copy(alpha = 0.7f))
+                                )
+                            )
+                    )
+                    Text(
+                        text = "بازشده: ${playerState.supplyDropsOpened.fa()} صندوق",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = NeonCyan,
+                        modifier = Modifier
+                            .align(Alignment.BottomStart)
+                            .padding(10.dp)
+                    )
+                }
 
-        item {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Icon(Icons.Default.CardGiftcard, null, tint = NeonCyan, modifier = Modifier.size(22.dp))
-                Spacer(modifier = Modifier.width(8.dp))
+                Spacer(modifier = Modifier.height(if (compact) 8.dp else 14.dp))
                 Text(
-                    text = "صندوق تجهیزات و نارنجک‌های تاکتیکی",
-                    style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold),
-                    color = TextPrimary
+                    text = "با سکه‌های حاصل از نبردها، قطعات کمیاب اسلحه‌سازی، رنگ‌های پرتو لیزر و نشان‌های کارت تگ را به‌صورت رایگان باز کنید.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = TextSecondary,
+                    maxLines = if (compact) 2 else 4,
+                    overflow = TextOverflow.Ellipsis
+                )
+                Spacer(modifier = Modifier.height(if (compact) 8.dp else 12.dp))
+                CyberStatBar(
+                    label = "قطعات آزادشده اسلحه‌خانه",
+                    valueText = "${unlockedCount.fa()} از ${totalParts.fa()}",
+                    progress = unlockedCount.toFloat() / totalParts.coerceAtLeast(1),
+                    color = NeonCyan
+                )
+                Spacer(modifier = Modifier.height(6.dp))
+                CyberStatBar(
+                    label = "نشان‌های کارت بازیکن",
+                    valueText = "${unlockedBadges.fa()} از ${totalBadges.fa()}",
+                    progress = unlockedBadges.toFloat() / totalBadges.coerceAtLeast(1),
+                    color = NeonAmber
+                )
+                Spacer(modifier = Modifier.height(if (compact) 10.dp else 14.dp))
+                NeonGradientButton(
+                    text = "باز کردن صندوق تجهیزات (${dropCost.fa()} سکه)",
+                    icon = Icons.Default.MonetizationOn,
+                    colors = listOf(NeonCyan, ElectricBlue),
+                    onClick = onOpenSupplyDrop,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(48.dp)
+                        .testTag("open_supply_drop_button")
                 )
             }
         }
+    }
 
-        // Supply Drop Showcase Card
-        item {
-            GlassCard(
-                borderColor = NeonCyan.copy(alpha = 0.7f),
-                cornerRadius = 24.dp
+    val throwableCard: @Composable (ThrowableType) -> Unit = { item ->
+        val icon = when (item) {
+            ThrowableType.FRAG -> Icons.Default.LocalFireDepartment
+            ThrowableType.FLASH -> Icons.Default.FlashOn
+            ThrowableType.EMP -> Icons.Default.Bolt
+        }
+        GlassCard(
+            borderColor = item.accentColor.copy(alpha = 0.55f),
+            cornerRadius = 16.dp
+        ) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(12.dp),
+                verticalAlignment = Alignment.CenterVertically
             ) {
-                Column(modifier = Modifier.padding(16.dp)) {
-                    BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
-                        val showcaseHeight = if (maxWidth >= 560.dp) 150.dp else 190.dp
-                        Box(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .height(showcaseHeight)
-                                .scale(crateScale)
-                                .clip(RoundedCornerShape(18.dp))
-                                .border(1.dp, ElectricBlue.copy(alpha = 0.6f), RoundedCornerShape(18.dp))
-                        ) {
-                        Image(
-                            painter = painterResource(id = R.drawable.img_supply_drop),
-                            contentDescription = "صندوق تجهیزات سایبرپانک",
-                            contentScale = ContentScale.Crop,
-                            modifier = Modifier.fillMaxSize()
-                        )
-                        Box(
-                            modifier = Modifier
-                                .fillMaxSize()
-                                .background(
-                                    Brush.verticalGradient(
-                                        listOf(Color.Transparent, CyberVoid.copy(alpha = 0.7f))
-                                    )
-                                )
-                        )
-                        Text(
-                            text = "بازشده: ${playerState.supplyDropsOpened.fa()} صندوق",
-                            style = MaterialTheme.typography.labelMedium,
-                            color = NeonCyan,
-                            modifier = Modifier
-                                .align(Alignment.BottomStart)
-                                .padding(12.dp)
-                        )
-                        }
-                    }
-
-                    Spacer(modifier = Modifier.height(14.dp))
+                Box(
+                    modifier = Modifier
+                        .size(44.dp)
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(item.accentColor.copy(alpha = 0.18f))
+                        .border(1.dp, item.accentColor, RoundedCornerShape(12.dp)),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(icon, contentDescription = item.titleFa, tint = item.accentColor, modifier = Modifier.size(24.dp))
+                }
+                Spacer(modifier = Modifier.width(10.dp))
+                Column(modifier = Modifier.weight(1f)) {
                     Text(
-                        text = "با سکه‌های حاصل از نبردها، قطعات کمیاب اسلحه‌سازی (Gunsmith)، رنگ‌های جدید پرتو لیزر و نشان‌های افتخار کارت تگ را به‌صورت کاملاً رایگان و آفلاین باز کنید.",
+                        text = item.titleFa,
+                        style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
+                        color = TextPrimary
+                    )
+                    Text(
+                        text = item.descFa,
                         style = MaterialTheme.typography.bodySmall,
-                        color = TextSecondary
-                    )
-                    Spacer(modifier = Modifier.height(12.dp))
-                    CyberStatBar(
-                        label = "قطعات آزادشده اسلحه‌خانه",
-                        valueText = "${unlockedCount.fa()} از ${totalParts.fa()}",
-                        progress = unlockedCount.toFloat() / totalParts.coerceAtLeast(1),
-                        color = NeonCyan
-                    )
-                    Spacer(modifier = Modifier.height(8.dp))
-                    CyberStatBar(
-                        label = "نشان‌های کارت بازیکن",
-                        valueText = "${unlockedBadges.fa()} از ${totalBadges.fa()}",
-                        progress = unlockedBadges.toFloat() / totalBadges.coerceAtLeast(1),
-                        color = NeonAmber
-                    )
-                    Spacer(modifier = Modifier.height(14.dp))
-                    NeonGradientButton(
-                        text = "باز کردن صندوق تجهیزات (${dropCost.fa()} سکه)",
-                        icon = Icons.Default.MonetizationOn,
-                        colors = listOf(NeonCyan, ElectricBlue),
-                        onClick = onOpenSupplyDrop,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .testTag("open_supply_drop_button")
+                        color = TextSecondary,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis
                     )
                 }
+                Spacer(modifier = Modifier.width(6.dp))
+                Text(
+                    text = "${item.cooldownSec.fa()} ثانیه",
+                    style = MaterialTheme.typography.labelMedium,
+                    color = item.accentColor
+                )
             }
         }
+    }
 
-        // Tactical Throwables Section
-        item {
-            Text(
-                text = "تجهیزات پرتابی فعال در نبرد",
-                style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
-                color = TextPrimary
-            )
-        }
-
-        items(ThrowableType.entries) { item ->
-            val icon = when (item) {
-                ThrowableType.FRAG -> Icons.Default.LocalFireDepartment
-                ThrowableType.FLASH -> Icons.Default.FlashOn
-                ThrowableType.EMP -> Icons.Default.Bolt
-            }
-            GlassCard(
-                borderColor = item.accentColor.copy(alpha = 0.55f),
-                cornerRadius = 18.dp
+    BoxWithConstraints(modifier = modifier.fillMaxSize()) {
+        val isLandscape = maxWidth >= 560.dp && maxWidth > maxHeight
+        if (isLandscape) {
+            Column(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(horizontal = 14.dp, vertical = 8.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.weight(1f)) {
+                        Icon(Icons.Default.CardGiftcard, null, tint = NeonCyan, modifier = Modifier.size(20.dp))
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text(
+                            text = "صندوق تجهیزات و نارنجک‌ها",
+                            style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+                            color = TextPrimary,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                    Box(modifier = Modifier.weight(1f)) {
+                        TopResourceBar(coins = playerState.coins, level = rank.level)
+                    }
+                }
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(14.dp),
-                    verticalAlignment = Alignment.CenterVertically
+                        .weight(1f),
+                    horizontalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
                     Box(
                         modifier = Modifier
-                            .size(48.dp)
-                            .clip(RoundedCornerShape(14.dp))
-                            .background(item.accentColor.copy(alpha = 0.18f))
-                            .border(1.dp, item.accentColor, RoundedCornerShape(14.dp)),
-                        contentAlignment = Alignment.Center
+                            .weight(1.05f)
+                            .verticalScroll(rememberScrollState())
                     ) {
-                        Icon(icon, contentDescription = item.titleFa, tint = item.accentColor, modifier = Modifier.size(26.dp))
+                        crateShowcaseCard(true)
                     }
-                    Spacer(modifier = Modifier.width(12.dp))
-                    Column(modifier = Modifier.weight(1f)) {
+                    Column(
+                        modifier = Modifier
+                            .weight(0.95f)
+                            .verticalScroll(rememberScrollState()),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
                         Text(
-                            text = item.titleFa,
+                            text = "تجهیزات پرتابی فعال در نبرد",
                             style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
                             color = TextPrimary
                         )
+                        ThrowableType.entries.forEach { item ->
+                            throwableCard(item)
+                        }
+                    }
+                }
+            }
+        } else {
+            LazyColumn(
+                modifier = Modifier.fillMaxSize(),
+                contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 24.dp),
+                verticalArrangement = Arrangement.spacedBy(14.dp)
+            ) {
+                item { TopResourceBar(coins = playerState.coins, level = rank.level) }
+                item {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Icon(Icons.Default.CardGiftcard, null, tint = NeonCyan, modifier = Modifier.size(22.dp))
+                        Spacer(modifier = Modifier.width(8.dp))
                         Text(
-                            text = item.descFa,
-                            style = MaterialTheme.typography.bodySmall,
-                            color = TextSecondary
+                            text = "صندوق تجهیزات و نارنجک‌های تاکتیکی",
+                            style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold),
+                            color = TextPrimary
                         )
                     }
+                }
+                item { crateShowcaseCard(false) }
+                item {
                     Text(
-                        text = "${item.cooldownSec.fa()} ثانیه",
-                        style = MaterialTheme.typography.labelMedium,
-                        color = item.accentColor
+                        text = "تجهیزات پرتابی فعال در نبرد",
+                        style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+                        color = TextPrimary
                     )
+                }
+                items(ThrowableType.entries) { item ->
+                    throwableCard(item)
                 }
             }
         }
@@ -286,7 +354,7 @@ fun SupplyDropsScreen(
                     null,
                     tint = accent,
                     modifier = Modifier
-                        .size(44.dp)
+                        .size(40.dp)
                         .scale(iconScale)
                 )
             },
@@ -294,7 +362,9 @@ fun SupplyDropsScreen(
                 Text(title, color = accent, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center)
             },
             text = {
-                Text(subtitle, color = TextPrimary, textAlign = TextAlign.Center)
+                Column(modifier = Modifier.verticalScroll(rememberScrollState())) {
+                    Text(subtitle, color = TextPrimary, textAlign = TextAlign.Center)
+                }
             },
             confirmButton = {
                 NeonGradientButton(

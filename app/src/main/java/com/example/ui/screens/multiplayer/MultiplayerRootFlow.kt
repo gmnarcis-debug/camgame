@@ -75,11 +75,17 @@ fun MultiplayerRootFlow(
     }
 
     val lifecycleOwner = LocalLifecycleOwner.current
-    DisposableEffect(lifecycleOwner, coordinator) {
+    DisposableEffect(lifecycleOwner, coordinator, context) {
         val observer = LifecycleEventObserver { _, event ->
             when (event) {
                 Lifecycle.Event.ON_STOP -> coordinator.onAppBackgrounded()
                 Lifecycle.Event.ON_START -> coordinator.onAppForegrounded()
+                Lifecycle.Event.ON_RESUME -> {
+                    hasCameraPermission = ContextCompat.checkSelfPermission(
+                        context,
+                        Manifest.permission.CAMERA
+                    ) == PackageManager.PERMISSION_GRANTED
+                }
                 else -> Unit
             }
         }
@@ -154,11 +160,25 @@ fun MultiplayerRootFlow(
                     uiState = uiState,
                     weaponStats = primaryStats,
                     hasCameraPermission = hasCameraPermission,
+                    onRequestCameraPermission = {
+                        permLauncher.launch(Manifest.permission.CAMERA)
+                    },
                     onPoseUpdate = { pos, yaw, pitch ->
-                        coordinator.updateLocalPose(pos, yaw, pitch, primaryStats.weapon.code)
+                        coordinator.updateLocalPose(
+                            rawLocalPos = pos,
+                            rawLocalYawDeg = yaw,
+                            pitchDeg = pitch,
+                            weaponCode = primaryStats.weapon.code,
+                            hasTranslation = false
+                        )
                     },
                     onFire = { origin, dir ->
-                        coordinator.fire(origin, dir, primaryStats)
+                        coordinator.fire(
+                            rawLocalOrigin = origin,
+                            rawLocalDir = dir,
+                            weaponStats = primaryStats,
+                            hasOrigin = false
+                        )
                     },
                     onReload = { coordinator.reload(primaryStats) },
                     onRevive = coordinator::reviveTeammate,

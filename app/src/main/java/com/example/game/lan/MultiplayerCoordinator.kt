@@ -58,7 +58,7 @@ class MultiplayerCoordinator(
         }
     }
 
-    private val hostServer = LanHostServer(
+    private val hostServer: LanHostServer = LanHostServer(
         scope = scope,
         onRoomUpdated = { room ->
             _state.update { curr ->
@@ -69,13 +69,23 @@ class MultiplayerCoordinator(
             }
         },
         onBattleUpdated = { snap ->
-            _state.update { it.copy(battle = snap, phase = LanScreenPhase.BATTLE) }
+            val now = System.currentTimeMillis()
+            _state.update {
+                it.copy(
+                    battle = snap,
+                    phase = LanScreenPhase.BATTLE,
+                    lastSnapshotReceivedMs = now,
+                    lastPoseReceivedMs = hostServer.lastRemotePoseReceivedMs,
+                    tcpConnected = hostServer.hasConnectedRemoteTcp(),
+                    udpActive = hostServer.hasRemoteUdpPeer()
+                )
+            }
         },
         onCombatEvent = { ev -> handleCombatEvent(ev) },
         onError = { msg -> _state.update { it.copy(errorFa = msg) } }
     )
 
-    private val client = LanClient(
+    private val client: LanClient = LanClient(
         scope = scope,
         onConnectionChanged = { conn ->
             val shouldRestartDiscovery =
@@ -159,8 +169,16 @@ class MultiplayerCoordinator(
             if (snap.isFinished && snap.matchId.isNotBlank() && snap.matchId == dismissedFinishedMatchId) {
                 return@LanClient
             }
+            val now = System.currentTimeMillis()
             _state.update { curr ->
-                curr.copy(battle = snap, phase = LanScreenPhase.BATTLE)
+                curr.copy(
+                    battle = snap,
+                    phase = LanScreenPhase.BATTLE,
+                    lastSnapshotReceivedMs = client.lastSnapshotReceivedMs.takeIf { it > 0L } ?: now,
+                    lastPoseReceivedMs = now,
+                    tcpConnected = client.isTcpConnected,
+                    udpActive = client.udpSnapshotReceived
+                )
             }
         },
         onCombatEvent = { ev -> handleCombatEvent(ev) },
@@ -340,22 +358,58 @@ class MultiplayerCoordinator(
     /**
      * Converts raw device-local pose into shared room coordinates EXACTLY ONCE.
      * Never pass host-echoed shared coordinates into this method.
+     *
+     * When [hasTranslation] is false (orientation-only 3DoF mode without ARCore 6DoF),
+     * the server preserves its assigned spawn position so players do not collapse to (0,0,0).
      */
-    fun updateLocalPose(rawLocalPos: Vec3, rawLocalYawDeg: Float, pitchDeg: Float, weaponCode: String) {
+    fun updateLocalPose(
+        rawLocalPos: Vec3,
+        rawLocalYawDeg: Float,
+        pitchDeg: Float,
+        weaponCode: String,
+        hasTranslation: Boolean = false
+    ) {
         if (!LanProtocol.isFiniteVec3(rawLocalPos) || !rawLocalYawDeg.isFinite() || !pitchDeg.isFinite()) return
         lastSubmittedRawPose = rawLocalPos
         val curr = _state.value
         val cal = curr.calibration
         val sharedPos = cal.toSharedPos(rawLocalPos)
         val sharedYaw = cal.toSharedYaw(rawLocalYawDeg)
+        val now = System.currentTimeMillis()
         if (curr.role == LanRole.HOST) {
-            hostServer.hostUpdatePose(sharedPos, sharedYaw, pitchDeg, weaponCode)
+            hostServer.hostUpdatePose(sharedPos, sharedYaw, pitchDeg, weaponCode, hasPos = hasTranslation)
+            _state.update {
+                it.copy(
+                    rawLocalPos = rawLocalPos,
+                    rawLocalYawDeg = rawLocalYawDeg,
+                    hasLocalTranslation = hasTranslation,
+                    lastPoseSentMs = now,
+                    lastPoseReceivedMs = hostServer.lastRemotePoseReceivedMs,
+                    tcpConnected = hostServer.hasConnectedRemoteTcp(),
+                    udpActive = hostServer.hasRemoteUdpPeer()
+                )
+            }
         } else if (curr.role == LanRole.CLIENT) {
-            client.sendPose(sharedPos, sharedYaw, pitchDeg, weaponCode)
+            client.sendPose(sharedPos, sharedYaw, pitchDeg, weaponCode, hasPos = hasTranslation)
+            _state.update {
+                it.copy(
+                    rawLocalPos = rawLocalPos,
+                    rawLocalYawDeg = rawLocalYawDeg,
+                    hasLocalTranslation = hasTranslation,
+                    lastPoseSentMs = client.lastPoseSentMs.takeIf { ts -> ts > 0L } ?: now,
+                    tcpConnected = client.isTcpConnected,
+                    udpActive = client.udpSnapshotReceived
+                )
+            }
         }
     }
 
-    fun fire(rawLocalOrigin: Vec3, rawLocalDir: Vec3, weaponStats: WeaponComputedStats) {
+    fun fire(
+        rawLocalOrigin: Vec3,
+        rawLocalDir: Vec3,
+        weaponStats: WeaponComputedStats,
+        hasOrigin: Boolean = false
+    ) {
         val curr = _state.value
         if (curr.isReloading) return
         if (curr.localAmmo <= 0) {
@@ -380,9 +434,9 @@ class MultiplayerCoordinator(
         }
 
         if (curr.role == LanRole.HOST) {
-            hostServer.hostFire(sharedOrigin, sharedDir, weaponStats.weapon.code)
+            hostServer.hostFire(sharedOrigin, sharedDir, weaponStats.weapon.code, hasOrigin = hasOrigin)
         } else if (curr.role == LanRole.CLIENT) {
-            client.sendFire(sharedOrigin, sharedDir, weaponStats.weapon.code)
+            client.sendFire(sharedOrigin, sharedDir, weaponStats.weapon.code, hasOrigin = hasOrigin)
         }
     }
 

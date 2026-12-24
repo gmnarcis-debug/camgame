@@ -152,6 +152,18 @@ class LanHostServer(
     @Volatile
     private var lastSnapshotPushMs: Long = 0L
 
+    @Volatile
+    var lastRemotePoseReceivedMs: Long = 0L
+        private set
+
+    fun hasRemoteUdpPeer(): Boolean = synchronized(lock) {
+        slots.values.any { !it.isHost && it.udpAddress != null }
+    }
+
+    fun hasConnectedRemoteTcp(): Boolean = synchronized(lock) {
+        slots.values.any { !it.isHost && it.info.isConnected && it.tcpSocket != null }
+    }
+
     fun currentRoom(): LanRoomSnapshot? = if (running) roomSnapshot else null
 
     fun hostCallsign(): String = synchronized(lock) {
@@ -333,16 +345,28 @@ class LanHostServer(
         broadcastRoomSnapshot()
     }
 
-    fun hostUpdatePose(pos: Vec3, yawDeg: Float, pitchDeg: Float, weaponCode: String) {
+    fun hostUpdatePose(
+        pos: Vec3,
+        yawDeg: Float,
+        pitchDeg: Float,
+        weaponCode: String,
+        hasPos: Boolean = true
+    ) {
         if (!LanProtocol.isFiniteVec3(pos) || !yawDeg.isFinite() || !pitchDeg.isFinite()) return
         synchronized(lock) {
             val slot = slots["host_1"] ?: return
-            slot.info = slot.info.copy(
-                pos = Vec3(
+            val nextPos = if (hasPos) {
+                Vec3(
                     pos.x.coerceIn(-30f, 30f),
                     pos.y.coerceIn(-10f, 10f),
                     pos.z.coerceIn(-30f, 30f)
-                ),
+                )
+            } else {
+                // Keep authoritative spawn position when device has no 6DoF translation feed.
+                slot.info.pos
+            }
+            slot.info = slot.info.copy(
+                pos = nextPos,
                 yawDeg = yawDeg,
                 pitchDeg = pitchDeg.coerceIn(-89f, 89f),
                 weaponCode = slot.lockedWeaponCode
@@ -351,9 +375,9 @@ class LanHostServer(
         }
     }
 
-    fun hostFire(origin: Vec3, dir: Vec3, weaponCode: String) {
+    fun hostFire(origin: Vec3, dir: Vec3, weaponCode: String, hasOrigin: Boolean = true) {
         val hostLocked = synchronized(lock) { slots["host_1"]?.lockedWeaponCode ?: normalizeWeaponCode(weaponCode) }
-        handleAuthoritativeFire("host_1", origin, dir, hostLocked)
+        handleAuthoritativeFire("host_1", origin, dir, hostLocked, hasOrigin)
     }
 
     fun hostRevive(targetPlayerId: String) {
@@ -444,7 +468,7 @@ class LanHostServer(
                     isDowned = false,
                     isEliminated = false,
                     respawnInSec = 0,
-                    pos = if (slot.info.pos.length() < 0.05f) spawnPos else slot.info.pos
+                    pos = spawnPos
                 )
             }
 
@@ -694,20 +718,25 @@ class LanHostServer(
             }
 
             LanProtocol.Type.FIRE -> {
-                val origin = Vec3(
-                    msg.optDouble("ox", Double.NaN).toFloat(),
-                    msg.optDouble("oy", Double.NaN).toFloat(),
-                    msg.optDouble("oz", Double.NaN).toFloat()
-                )
+                val hasOrigin = msg.optBoolean("ho", true)
+                val origin = if (hasOrigin) {
+                    Vec3(
+                        msg.optDouble("ox", Double.NaN).toFloat(),
+                        msg.optDouble("oy", Double.NaN).toFloat(),
+                        msg.optDouble("oz", Double.NaN).toFloat()
+                    )
+                } else {
+                    Vec3.ZERO
+                }
                 val rawDir = Vec3(
                     msg.optDouble("dx", Double.NaN).toFloat(),
                     msg.optDouble("dy", Double.NaN).toFloat(),
                     msg.optDouble("dz", Double.NaN).toFloat()
                 )
-                if (!LanProtocol.isFiniteVec3(origin) || !LanProtocol.isFiniteVec3(rawDir)) return
+                if ((hasOrigin && !LanProtocol.isFiniteVec3(origin)) || !LanProtocol.isFiniteVec3(rawDir)) return
                 if (rawDir.length() < 0.01f) return
                 // Always enforce the server-locked weapon assigned on JOIN_REQ; ignore spoofed wpn values.
-                handleAuthoritativeFire(slot.playerId, origin, rawDir.normalized(), slot.lockedWeaponCode)
+                handleAuthoritativeFire(slot.playerId, origin, rawDir.normalized(), slot.lockedWeaponCode, hasOrigin)
             }
 
             LanProtocol.Type.REVIVE_REQ -> {
@@ -747,23 +776,31 @@ class LanHostServer(
                     // Independent UDP sequence filter.
                     if (seq > 0L && !slot.channelSeq.acceptUdp(seq)) return@synchronized
 
+                    val hasPos = msg.optBoolean("hp", true)
                     val px = msg.optDouble("px", slot.info.pos.x.toDouble()).toFloat()
                     val py = msg.optDouble("py", slot.info.pos.y.toDouble()).toFloat()
                     val pz = msg.optDouble("pz", slot.info.pos.z.toDouble()).toFloat()
                     val yaw = msg.optDouble("yaw", slot.info.yawDeg.toDouble()).toFloat()
                     val pit = msg.optDouble("pit", slot.info.pitchDeg.toDouble()).toFloat()
                     val pos = Vec3(px, py, pz)
-                    if (!LanProtocol.isFiniteVec3(pos) || !yaw.isFinite() || !pit.isFinite()) return@synchronized
+                    if ((hasPos && !LanProtocol.isFiniteVec3(pos)) || !yaw.isFinite() || !pit.isFinite()) return@synchronized
 
                     slot.lastPoseMs = now
+                    lastRemotePoseReceivedMs = now
                     slot.udpAddress = InetSocketAddress(packet.address, packet.port)
                     slot.lastSeenMs = now
-                    slot.info = slot.info.copy(
-                        pos = Vec3(
+                    val nextPos = if (hasPos) {
+                        Vec3(
                             px.coerceIn(-30f, 30f),
                             py.coerceIn(-10f, 10f),
                             pz.coerceIn(-30f, 30f)
-                        ),
+                        )
+                    } else {
+                        // Preserve server-assigned virtual spawn separation when client sends orientation only.
+                        slot.info.pos
+                    }
+                    slot.info = slot.info.copy(
+                        pos = nextPos,
                         yawDeg = yaw,
                         pitchDeg = pit.coerceIn(-89f, 89f),
                         weaponCode = slot.lockedWeaponCode
@@ -982,7 +1019,8 @@ class LanHostServer(
         shooterId: String,
         origin: Vec3,
         dir: Vec3,
-        weaponCode: String
+        weaponCode: String,
+        hasOrigin: Boolean = true
     ) {
         val events = mutableListOf<LanCombatEvent>()
         val now = System.currentTimeMillis()
@@ -992,9 +1030,16 @@ class LanHostServer(
             if (!shooter.info.isConnected || shooter.info.isDowned || shooter.info.isEliminated) return
 
             // Validate origin is finite and within plausible tolerance of player's authoritative position.
-            if (!LanProtocol.isFiniteVec3(origin) || !LanProtocol.isFiniteVec3(dir)) return
-            val originOffset = (origin - shooter.info.pos).length()
-            if (originOffset > LanConstants.MAX_FIRE_ORIGIN_OFFSET_METERS) return
+            if (!LanProtocol.isFiniteVec3(dir)) return
+            val effectiveOrigin = if (hasOrigin) {
+                if (!LanProtocol.isFiniteVec3(origin)) return
+                val originOffset = (origin - shooter.info.pos).length()
+                if (originOffset > LanConstants.MAX_FIRE_ORIGIN_OFFSET_METERS) return
+                origin
+            } else {
+                // Orientation-only clients fire strictly from their server-authoritative position.
+                shooter.info.pos
+            }
 
             // Authoritative locked weapon lookup — never trust client-supplied damage or weapon!
             val weapon = WeaponId.entries.firstOrNull { it.code == shooter.lockedWeaponCode } ?: WeaponId.AR47_WAVE
@@ -1002,7 +1047,7 @@ class LanHostServer(
             if (now - shooter.lastFireMs < minIntervalMs) return
             shooter.lastFireMs = now
 
-            val ray = SpatialRay(origin, dir.normalized())
+            val ray = SpatialRay(effectiveOrigin, dir.normalized())
             val beamEnd = ray.pointAt(5.5f)
 
             events.add(
@@ -1011,7 +1056,7 @@ class LanHostServer(
                     type = "FIRE_BEAM",
                     actorId = shooterId,
                     targetId = "",
-                    startPos = origin,
+                    startPos = effectiveOrigin,
                     endPos = beamEnd,
                     value = weapon.baseDamage
                 )

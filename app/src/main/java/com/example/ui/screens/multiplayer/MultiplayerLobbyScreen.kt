@@ -9,6 +9,7 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -21,8 +22,10 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ExitToApp
 import androidx.compose.material.icons.filled.CheckCircle
@@ -31,7 +34,6 @@ import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.Groups
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.QrCode2
-import androidx.compose.material.icons.filled.Shield
 import androidx.compose.material.icons.filled.SportsKabaddi
 import androidx.compose.material.icons.filled.Star
 import androidx.compose.material3.Icon
@@ -47,6 +49,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.game.lan.LanConnectionState
@@ -91,307 +94,376 @@ fun MultiplayerLobbyScreen(
         room.players.filter { it.isConnected }.all { it.isReady || it.isHost }
     val remainingSlots = (room.maxPlayers - room.players.size).coerceAtLeast(0)
 
-    LazyColumn(
-        modifier = Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(horizontal = 14.dp, vertical = 12.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp)
-    ) {
-        // Header + Leave
-        item {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween
-            ) {
-                Column {
-                    Text(
-                        text = if (isHost) "اتاق شما (میزبان)" else "اتاق نبرد آفلاین",
-                        style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold),
-                        color = TextPrimary
-                    )
-                    Text(
-                        text = "ظرفیت باقی‌مانده: ${remainingSlots.fa()} نفر • ${uiState.connectionState.titleFa}",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = if (uiState.connectionState == LanConnectionState.CONNECTED) NeonGreen else NeonAmber
-                    )
-                }
-                IconButton(
-                    onClick = onLeaveRoom,
-                    modifier = Modifier.testTag("mp_lobby_leave_btn")
-                ) {
-                    Icon(
-                        imageVector = Icons.AutoMirrored.Filled.ExitToApp,
-                        contentDescription = "خروج از اتاق",
-                        tint = TacticalRed
-                    )
-                }
-            }
-        }
-
-        // Status/Error Banner
-        if (uiState.statusBannerFa != null || uiState.errorFa != null) {
-            item {
-                val isErr = uiState.errorFa != null
-                GlassCard(
-                    borderColor = if (isErr) TacticalRed else NeonAmber,
-                    containerColor = if (isErr) TacticalRed.copy(alpha = 0.14f) else NeonAmber.copy(alpha = 0.14f),
-                    cornerRadius = 14.dp
-                ) {
-                    Text(
-                        text = uiState.errorFa ?: uiState.statusBannerFa.orEmpty(),
-                        style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.Bold),
-                        color = TextPrimary,
-                        modifier = Modifier.padding(12.dp)
-                    )
-                }
-            }
-        }
-
-        // Room Code + Real QR Pairing Card
-        item {
-            GlassCard(
-                borderColor = NeonCyan.copy(alpha = 0.55f),
-                cornerRadius = 18.dp
-            ) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(12.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(12.dp)
-                ) {
-                    QrCodeCanvas(
-                        payload = uiState.qrPayload,
-                        modifier = Modifier.size(106.dp)
-                    )
-                    Column(
-                        modifier = Modifier.weight(1f),
-                        verticalArrangement = Arrangement.spacedBy(6.dp)
-                    ) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(4.dp)
-                        ) {
-                            Icon(Icons.Default.QrCode2, contentDescription = null, tint = NeonCyan, modifier = Modifier.size(16.dp))
-                            Text("کد ۴ حرفی اتاق", style = MaterialTheme.typography.labelMedium, color = TextSecondary)
-                        }
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(8.dp)
-                        ) {
-                            Text(
-                                text = room.roomCode,
-                                style = MaterialTheme.typography.headlineMedium.copy(
-                                    fontWeight = FontWeight.ExtraBold,
-                                    letterSpacing = 3.sp
-                                ),
-                                color = NeonCyan
-                            )
-                            IconButton(
-                                onClick = {
-                                    val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
-                                    cm?.setPrimaryClip(ClipData.newPlainText("RedlineRoom", uiState.qrPayload))
-                                    Toast.makeText(context, "کد و اطلاعات اتاق کپی شد", Toast.LENGTH_SHORT).show()
-                                }
-                            ) {
-                                Icon(Icons.Default.ContentCopy, contentDescription = "کپی اطلاعات اتاق", tint = NeonAmber)
-                            }
-                        }
-                        Text(
-                            text = "IP میزبان: ${room.hostIp}:${room.hostPort}",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = TextSecondary
-                        )
-                        Text(
-                            text = "نکته: QR قابل اسکن است؛ اسکن تصویری خودکار درون برنامه نیازمند افزودن کتابخانه اسکنر است.",
-                            style = MaterialTheme.typography.labelSmall.copy(fontSize = 9.5.sp),
-                            color = NeonAmber.copy(alpha = 0.85f)
-                        )
-                    }
-                }
-            }
-        }
-
-        // Match Mode Selector (Co-op vs PvP ONLY)
-        item {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+    val headerBlock: @Composable () -> Unit = {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween
+        ) {
+            Column(modifier = Modifier.weight(1f)) {
                 Text(
-                    text = "حالت بازی چندنفره",
-                    style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
-                    color = TextPrimary
+                    text = if (isHost) "اتاق شما (میزبان)" else "اتاق نبرد آفلاین",
+                    style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold),
+                    color = TextPrimary,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
                 )
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    LanMatchMode.entries.forEach { mode ->
-                        val selected = room.matchMode == mode
-                        val accent = if (mode == LanMatchMode.COOP) NeonGreen else TacticalRed
-                        GlassCard(
-                            borderColor = if (selected) accent else Color(0x332979FF),
-                            containerColor = if (selected) accent.copy(alpha = 0.16f) else Color(0xAA0C1D36),
-                            cornerRadius = 14.dp,
-                            onClick = if (isHost) { { onSelectMode(mode) } } else null,
-                            modifier = Modifier
-                                .weight(1f)
-                                .testTag("mp_mode_${mode.id}")
-                        ) {
-                            Column(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(10.dp),
-                                horizontalAlignment = Alignment.CenterHorizontally,
-                                verticalArrangement = Arrangement.spacedBy(4.dp)
-                            ) {
-                                Icon(
-                                    imageVector = if (mode == LanMatchMode.COOP) Icons.Default.Groups else Icons.Default.SportsKabaddi,
-                                    contentDescription = mode.titleFa,
-                                    tint = if (selected) accent else TextSecondary,
-                                    modifier = Modifier.size(22.dp)
-                                )
-                                Text(
-                                    text = mode.titleFa,
-                                    style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
-                                    color = if (selected) TextPrimary else TextSecondary
-                                )
-                                Text(
-                                    text = mode.descFa,
-                                    style = MaterialTheme.typography.labelSmall.copy(fontSize = 9.5.sp),
-                                    color = TextSecondary,
-                                    textAlign = TextAlign.Center
-                                )
-                            }
-                        }
-                    }
-                }
+                Text(
+                    text = "ظرفیت باقی‌مانده: ${remainingSlots.fa()} نفر • ${uiState.connectionState.titleFa}",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = if (uiState.connectionState == LanConnectionState.CONNECTED) NeonGreen else NeonAmber,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+            IconButton(
+                onClick = onLeaveRoom,
+                modifier = Modifier.testTag("mp_lobby_leave_btn")
+            ) {
+                Icon(
+                    imageVector = Icons.AutoMirrored.Filled.ExitToApp,
+                    contentDescription = "خروج از اتاق",
+                    tint = TacticalRed
+                )
             }
         }
+    }
 
-        // Mode-specific config (Co-op difficulty OR PvP win condition + duration)
-        item {
-            GlassCard(borderColor = Color(0x442979FF), cornerRadius = 16.dp) {
+    val bannerBlock: @Composable () -> Unit = {
+        if (uiState.statusBannerFa != null || uiState.errorFa != null) {
+            val isErr = uiState.errorFa != null
+            GlassCard(
+                borderColor = if (isErr) TacticalRed else NeonAmber,
+                containerColor = if (isErr) TacticalRed.copy(alpha = 0.14f) else NeonAmber.copy(alpha = 0.14f),
+                cornerRadius = 12.dp
+            ) {
+                Text(
+                    text = uiState.errorFa ?: uiState.statusBannerFa.orEmpty(),
+                    style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.Bold),
+                    color = TextPrimary,
+                    modifier = Modifier.padding(10.dp)
+                )
+            }
+        }
+    }
+
+    val qrPairingCard: @Composable (Boolean) -> Unit = { compact ->
+        GlassCard(
+            borderColor = NeonCyan.copy(alpha = 0.55f),
+            cornerRadius = 16.dp
+        ) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(10.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                QrCodeCanvas(
+                    payload = uiState.qrPayload,
+                    modifier = Modifier.size(if (compact) 84.dp else 106.dp)
+                )
                 Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(12.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                    modifier = Modifier.weight(1f),
+                    verticalArrangement = Arrangement.spacedBy(4.dp)
                 ) {
-                    if (room.matchMode == LanMatchMode.COOP) {
-                        Text("درجه سختی همکاری (Co-op)", style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold), color = TextPrimary)
-                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            DifficultyLevel.entries.forEach { d ->
-                                val sel = room.difficulty == d
-                                Box(
-                                    modifier = Modifier
-                                        .weight(1f)
-                                        .height(44.dp)
-                                        .clip(RoundedCornerShape(10.dp))
-                                        .background(if (sel) d.accentColor.copy(alpha = 0.24f) else Color(0xFF0A1A30))
-                                        .border(1.dp, if (sel) d.accentColor else Color(0x332979FF), RoundedCornerShape(10.dp))
-                                        .clickable(enabled = isHost) { onSelectDifficulty(d) },
-                                    contentAlignment = Alignment.Center
-                                ) {
-                                    Text(
-                                        text = d.titleFa,
-                                        style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
-                                        color = if (sel) d.accentColor else TextSecondary
-                                    )
-                                }
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
+                        Icon(Icons.Default.QrCode2, contentDescription = null, tint = NeonCyan, modifier = Modifier.size(16.dp))
+                        Text("کد ۴ حرفی اتاق", style = MaterialTheme.typography.labelMedium, color = TextSecondary)
+                    }
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        Text(
+                            text = room.roomCode,
+                            style = MaterialTheme.typography.headlineSmall.copy(
+                                fontWeight = FontWeight.ExtraBold,
+                                letterSpacing = 3.sp
+                            ),
+                            color = NeonCyan
+                        )
+                        IconButton(
+                            onClick = {
+                                val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
+                                cm?.setPrimaryClip(ClipData.newPlainText("RedlineRoom", uiState.qrPayload))
+                                Toast.makeText(context, "کد و اطلاعات اتاق کپی شد", Toast.LENGTH_SHORT).show()
                             }
-                        }
-                    } else {
-                        Text("شرط برد و زمان رقابت (PvP)", style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold), color = TextPrimary)
-                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            PvpWinCondition.entries.forEach { cond ->
-                                val sel = room.winCondition == cond
-                                Box(
-                                    modifier = Modifier
-                                        .weight(1f)
-                                        .height(44.dp)
-                                        .clip(RoundedCornerShape(10.dp))
-                                        .background(if (sel) TacticalRed.copy(alpha = 0.24f) else Color(0xFF0A1A30))
-                                        .border(1.dp, if (sel) TacticalRed else Color(0x332979FF), RoundedCornerShape(10.dp))
-                                        .clickable(enabled = isHost) { onSelectWinCondition(cond) },
-                                    contentAlignment = Alignment.Center
-                                ) {
-                                    Text(
-                                        text = cond.titleFa,
-                                        style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
-                                        color = if (sel) TacticalRed else TextSecondary
-                                    )
-                                }
-                            }
-                        }
-                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            listOf(90, 180, 240).forEach { sec ->
-                                val sel = room.matchDurationSec == sec
-                                Box(
-                                    modifier = Modifier
-                                        .weight(1f)
-                                        .height(40.dp)
-                                        .clip(RoundedCornerShape(10.dp))
-                                        .background(if (sel) NeonCyan.copy(alpha = 0.20f) else Color(0xFF0A1A30))
-                                        .border(1.dp, if (sel) NeonCyan else Color(0x332979FF), RoundedCornerShape(10.dp))
-                                        .clickable(enabled = isHost) { onSelectDuration(sec) },
-                                    contentAlignment = Alignment.Center
-                                ) {
-                                    Text(
-                                        text = "${sec.fa()} ثانیه",
-                                        style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
-                                        color = if (sel) NeonCyan else TextSecondary
-                                    )
-                                }
-                            }
+                        ) {
+                            Icon(Icons.Default.ContentCopy, contentDescription = "کپی اطلاعات اتاق", tint = NeonAmber)
                         }
                     }
+                    Text(
+                        text = "IP میزبان: ${room.hostIp}:${room.hostPort}",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = TextSecondary,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    Text(
+                        text = "برای اتصال دستی از کد یا IP بالا استفاده کنید.",
+                        style = MaterialTheme.typography.labelSmall.copy(fontSize = 9.5.sp),
+                        color = NeonAmber.copy(alpha = 0.85f),
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis
+                    )
                 }
             }
         }
+    }
 
-        // Players List (2–4 slots)
-        item {
+    val modeSelectorBlock: @Composable () -> Unit = {
+        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
             Text(
-                text = "بازیکنان اتاق (${room.players.size.fa()}/${room.maxPlayers.fa()})",
+                text = "حالت بازی چندنفره",
                 style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
                 color = TextPrimary
             )
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                LanMatchMode.entries.forEach { mode ->
+                    val selected = room.matchMode == mode
+                    val accent = if (mode == LanMatchMode.COOP) NeonGreen else TacticalRed
+                    GlassCard(
+                        borderColor = if (selected) accent else Color(0x332979FF),
+                        containerColor = if (selected) accent.copy(alpha = 0.16f) else Color(0xAA0C1D36),
+                        cornerRadius = 14.dp,
+                        onClick = if (isHost) { { onSelectMode(mode) } } else null,
+                        modifier = Modifier
+                            .weight(1f)
+                            .testTag("mp_mode_${mode.id}")
+                    ) {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 8.dp, vertical = 8.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.spacedBy(3.dp)
+                        ) {
+                            Icon(
+                                imageVector = if (mode == LanMatchMode.COOP) Icons.Default.Groups else Icons.Default.SportsKabaddi,
+                                contentDescription = mode.titleFa,
+                                tint = if (selected) accent else TextSecondary,
+                                modifier = Modifier.size(20.dp)
+                            )
+                            Text(
+                                text = mode.titleFa,
+                                style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
+                                color = if (selected) TextPrimary else TextSecondary,
+                                maxLines = 1
+                            )
+                            Text(
+                                text = mode.descFa,
+                                style = MaterialTheme.typography.labelSmall.copy(fontSize = 9.5.sp),
+                                color = TextSecondary,
+                                textAlign = TextAlign.Center,
+                                maxLines = 2,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                    }
+                }
+            }
         }
+    }
 
-        items(room.players, key = { it.playerId }) { player ->
-            LobbyPlayerCard(
-                player = player,
-                isLocal = player.playerId == uiState.localPlayerId,
-                canKick = isHost && !player.isHost,
-                onKick = { onKickPlayer(player.playerId) }
+    val modeConfigBlock: @Composable () -> Unit = {
+        GlassCard(borderColor = Color(0x442979FF), cornerRadius = 14.dp) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(10.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                if (room.matchMode == LanMatchMode.COOP) {
+                    Text("درجه سختی همکاری (Co-op)", style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold), color = TextPrimary)
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        DifficultyLevel.entries.forEach { d ->
+                            val sel = room.difficulty == d
+                            Box(
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .height(48.dp)
+                                    .clip(RoundedCornerShape(10.dp))
+                                    .background(if (sel) d.accentColor.copy(alpha = 0.24f) else Color(0xFF0A1A30))
+                                    .border(1.dp, if (sel) d.accentColor else Color(0x332979FF), RoundedCornerShape(10.dp))
+                                    .clickable(enabled = isHost) { onSelectDifficulty(d) },
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Text(
+                                    text = d.titleFa,
+                                    style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
+                                    color = if (sel) d.accentColor else TextSecondary
+                                )
+                            }
+                        }
+                    }
+                } else {
+                    Text("شرط برد و زمان رقابت (PvP)", style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold), color = TextPrimary)
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        PvpWinCondition.entries.forEach { cond ->
+                            val sel = room.winCondition == cond
+                            Box(
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .height(48.dp)
+                                    .clip(RoundedCornerShape(10.dp))
+                                    .background(if (sel) TacticalRed.copy(alpha = 0.24f) else Color(0xFF0A1A30))
+                                    .border(1.dp, if (sel) TacticalRed else Color(0x332979FF), RoundedCornerShape(10.dp))
+                                    .clickable(enabled = isHost) { onSelectWinCondition(cond) },
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Text(
+                                    text = cond.titleFa,
+                                    style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
+                                    color = if (sel) TacticalRed else TextSecondary
+                                )
+                            }
+                        }
+                    }
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        listOf(90, 180, 240).forEach { sec ->
+                            val sel = room.matchDurationSec == sec
+                            Box(
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .height(48.dp)
+                                    .clip(RoundedCornerShape(10.dp))
+                                    .background(if (sel) NeonCyan.copy(alpha = 0.20f) else Color(0xFF0A1A30))
+                                    .border(1.dp, if (sel) NeonCyan else Color(0x332979FF), RoundedCornerShape(10.dp))
+                                    .clickable(enabled = isHost) { onSelectDuration(sec) },
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Text(
+                                    text = "${sec.fa()} ثانیه",
+                                    style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                                    color = if (sel) NeonCyan else TextSecondary
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    val bottomActionsBlock: @Composable () -> Unit = {
+        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            NeonGradientButton(
+                text = if (me?.isReady == true) "آماده هستم (لغو آمادگی)" else "اعلام آمادگی",
+                icon = Icons.Default.CheckCircle,
+                colors = if (me?.isReady == true) listOf(NeonGreen, Color(0xFF00B248)) else listOf(ElectricBlue, NeonCyan),
+                contentColor = CyberVoid,
+                onClick = onToggleReady,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(48.dp)
+                    .testTag("mp_ready_btn")
             )
-        }
 
-        // Bottom Actions
-        item {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            if (isHost) {
                 NeonGradientButton(
-                    text = if (me?.isReady == true) "آماده هستم (لغو آمادگی)" else "اعلام آمادگی",
-                    icon = Icons.Default.CheckCircle,
-                    colors = if (me?.isReady == true) listOf(NeonGreen, Color(0xFF00B248)) else listOf(ElectricBlue, NeonCyan),
-                    contentColor = CyberVoid,
-                    onClick = onToggleReady,
+                    text = if (allReady) "شروع نبرد (${room.matchMode.titleFa})" else "در انتظار آمادگی حداقل ۲ بازیکن...",
+                    icon = Icons.Default.PlayArrow,
+                    colors = listOf(NeonCyan, ElectricBlue),
+                    enabled = allReady,
+                    onClick = onStartMatch,
                     modifier = Modifier
                         .fillMaxWidth()
-                        .testTag("mp_ready_btn")
+                        .height(48.dp)
+                        .testTag("mp_start_match_btn")
                 )
+            }
+        }
+    }
 
-                if (isHost) {
-                    NeonGradientButton(
-                        text = if (allReady) "شروع نبرد (${room.matchMode.titleFa})" else "در انتظار اتصال و آمادگی حداقل ۲ بازیکن...",
-                        icon = Icons.Default.PlayArrow,
-                        colors = listOf(NeonCyan, ElectricBlue),
-                        enabled = allReady,
-                        onClick = onStartMatch,
+    BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
+        val isLandscape = maxWidth >= 560.dp && maxWidth > maxHeight
+        if (isLandscape) {
+            Column(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(horizontal = 14.dp, vertical = 8.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                headerBlock()
+                bannerBlock()
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .weight(1f),
+                    horizontalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    Column(
                         modifier = Modifier
-                            .fillMaxWidth()
-                            .testTag("mp_start_match_btn")
+                            .weight(1.02f)
+                            .verticalScroll(rememberScrollState()),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        qrPairingCard(true)
+                        modeSelectorBlock()
+                        modeConfigBlock()
+                    }
+                    Column(
+                        modifier = Modifier.weight(0.98f),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Text(
+                            text = "بازیکنان اتاق (${room.players.size.fa()}/${room.maxPlayers.fa()})",
+                            style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
+                            color = TextPrimary
+                        )
+                        LazyColumn(
+                            modifier = Modifier.weight(1f),
+                            verticalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            items(room.players, key = { it.playerId }) { player ->
+                                LobbyPlayerCard(
+                                    player = player,
+                                    isLocal = player.playerId == uiState.localPlayerId,
+                                    canKick = isHost && !player.isHost,
+                                    onKick = { onKickPlayer(player.playerId) }
+                                )
+                            }
+                        }
+                        bottomActionsBlock()
+                    }
+                }
+            }
+        } else {
+            LazyColumn(
+                modifier = Modifier.fillMaxSize(),
+                contentPadding = PaddingValues(horizontal = 14.dp, vertical = 12.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                item { headerBlock() }
+                if (uiState.statusBannerFa != null || uiState.errorFa != null) {
+                    item { bannerBlock() }
+                }
+                item { qrPairingCard(false) }
+                item { modeSelectorBlock() }
+                item { modeConfigBlock() }
+                item {
+                    Text(
+                        text = "بازیکنان اتاق (${room.players.size.fa()}/${room.maxPlayers.fa()})",
+                        style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
+                        color = TextPrimary
                     )
                 }
+                items(room.players, key = { it.playerId }) { player ->
+                    LobbyPlayerCard(
+                        player = player,
+                        isLocal = player.playerId == uiState.localPlayerId,
+                        canKick = isHost && !player.isHost,
+                        onKick = { onKickPlayer(player.playerId) }
+                    )
+                }
+                item { bottomActionsBlock() }
             }
         }
     }

@@ -163,8 +163,8 @@ fun SplashScreen(onFinished: () -> Unit) {
                 .safeDrawingPadding()
         ) {
             val isLandscape = maxWidth > maxHeight
-            val radarSize = if (isLandscape) 156.dp else 180.dp
-            val emblemSize = if (isLandscape) 92.dp else 106.dp
+            val radarSize = if (isLandscape) 136.dp else 180.dp
+            val emblemSize = if (isLandscape) 80.dp else 106.dp
 
             val radarEmblem: @Composable () -> Unit = {
                 Box(

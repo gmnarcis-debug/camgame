@@ -249,6 +249,7 @@ fun RedlineAppsSection(
                                     app = app,
                                     index = rowIdx * 2 + colIdx,
                                     onOpen = { RedlineApps.openInCafeBazaar(context, app) },
+                                    compactBanner = true,
                                     modifier = Modifier.weight(1f)
                                 )
                             }
@@ -300,6 +301,7 @@ private fun RedlineShowcaseCard(
     app: RedlineAppItem,
     index: Int,
     onOpen: () -> Unit,
+    compactBanner: Boolean = false,
     modifier: Modifier = Modifier
 ) {
     // Staggered entrance animation
@@ -376,7 +378,7 @@ private fun RedlineShowcaseCard(
             .testTag("redline_app_card_${app.id}")
     ) {
         // 1) Rich Promo Banner + Real In-App Screenshot Phone Preview
-        RedlineHeroBannerArea(app = app)
+        RedlineHeroBannerArea(app = app, compact = compactBanner)
 
         // 2) Headline, Real Description, Verified Feature Chips & Compact CTA Button
         Column(
@@ -454,7 +456,8 @@ private fun RedlineShowcaseCard(
 
 @Composable
 private fun RedlineHeroBannerArea(
-    app: RedlineAppItem
+    app: RedlineAppItem,
+    compact: Boolean = false
 ) {
     val bannerResId = rememberDrawableResId(app.bannerDrawableName)
     val iconResId = rememberDrawableResId(app.iconDrawableName)
@@ -462,7 +465,7 @@ private fun RedlineHeroBannerArea(
     Box(
         modifier = Modifier
             .fillMaxWidth()
-            .height(124.dp)
+            .height(if (compact) 106.dp else 124.dp)
             .clip(RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp))
             .background(
                 Brush.linearGradient(

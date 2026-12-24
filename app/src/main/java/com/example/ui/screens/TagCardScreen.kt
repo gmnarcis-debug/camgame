@@ -5,6 +5,7 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -18,8 +19,10 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Badge
 import androidx.compose.material.icons.filled.Edit
@@ -46,6 +49,7 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.data.MatchRecord
 import com.example.data.PlayerState
@@ -96,117 +100,112 @@ fun TagCardScreen(
     val activeBadge = remember(playerState.activeBadgeId) { BadgeCatalog.find(playerState.activeBadgeId) }
     val cardAccent = Color(playerState.tagCardAccentHex)
 
-    LazyColumn(
-        modifier = modifier.fillMaxSize(),
-        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 24.dp),
-        verticalArrangement = Arrangement.spacedBy(14.dp)
-    ) {
-        item { TopResourceBar(coins = playerState.coins, level = rank.level) }
-
-        // Holographic Tag Card
-        item {
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clip(RoundedCornerShape(24.dp))
-                    .background(
-                        Brush.linearGradient(
-                            colors = listOf(
-                                cardAccent.copy(alpha = 0.28f),
-                                Color(0xFF091B36),
-                                ElectricBlue.copy(alpha = 0.18f)
-                            )
+    val tagCardBlock: @Composable () -> Unit = {
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(20.dp))
+                .background(
+                    Brush.linearGradient(
+                        colors = listOf(
+                            cardAccent.copy(alpha = 0.28f),
+                            Color(0xFF091B36),
+                            ElectricBlue.copy(alpha = 0.18f)
                         )
                     )
-                    .border(1.5.dp, cardAccent.copy(alpha = 0.85f), RoundedCornerShape(24.dp))
-                    .padding(18.dp)
-            ) {
-                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        verticalAlignment = Alignment.CenterVertically
+                )
+                .border(1.5.dp, cardAccent.copy(alpha = 0.85f), RoundedCornerShape(20.dp))
+                .padding(14.dp)
+        ) {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(50.dp)
+                            .clip(RoundedCornerShape(14.dp))
+                            .background(activeBadge.color.copy(alpha = 0.2f))
+                            .border(1.5.dp, activeBadge.color, RoundedCornerShape(14.dp)),
+                        contentAlignment = Alignment.Center
                     ) {
-                        Box(
-                            modifier = Modifier
-                                .size(58.dp)
-                                .clip(RoundedCornerShape(16.dp))
-                                .background(activeBadge.color.copy(alpha = 0.2f))
-                                .border(1.5.dp, activeBadge.color, RoundedCornerShape(16.dp)),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Icon(Icons.Default.MilitaryTech, null, tint = activeBadge.color, modifier = Modifier.size(34.dp))
-                        }
-                        Spacer(modifier = Modifier.width(12.dp))
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(
-                                text = playerState.callsign,
-                                style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold),
-                                color = TextPrimary
-                            )
-                            Text(
-                                text = "${rank.titleFa}  •  نشان: ${activeBadge.titleFa}",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = cardAccent
-                            )
-                        }
-                        IconButton(
-                            onClick = {
-                                draftName = playerState.callsign
-                                showRenameDialog = true
-                            },
-                            modifier = Modifier.testTag("edit_callsign_button")
-                        ) {
-                            Icon(Icons.Default.Edit, "ویرایش نام", tint = TextPrimary)
-                        }
+                        Icon(Icons.Default.MilitaryTech, null, tint = activeBadge.color, modifier = Modifier.size(30.dp))
                     }
-
-                    CyberStatBar(
-                        label = "پیشرفت سطح ${rank.level.fa()}",
-                        valueText = "${playerState.xp.fa()} / ${rank.nextLevelXp.fa()} XP",
-                        progress = rank.progress,
-                        color = cardAccent
-                    )
-
-                    // Tag Card Accent Color Swatches
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.SpaceBetween
+                    Spacer(modifier = Modifier.width(10.dp))
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = playerState.callsign,
+                            style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+                            color = TextPrimary,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                        Text(
+                            text = "${rank.titleFa}  •  نشان: ${activeBadge.titleFa}",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = cardAccent,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                    IconButton(
+                        onClick = {
+                            draftName = playerState.callsign
+                            showRenameDialog = true
+                        },
+                        modifier = Modifier.testTag("edit_callsign_button")
                     ) {
-                        Text("رنگ نئونی کارت:", style = MaterialTheme.typography.bodySmall, color = TextSecondary)
-                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            tagCardColorOptions.forEach { hex ->
-                                val swatchColor = Color(hex)
-                                val selected = playerState.tagCardAccentHex == hex
-                                Box(
-                                    modifier = Modifier
-                                        .minimumInteractiveComponentSize()
-                                        .size(28.dp)
-                                        .clip(CircleShape)
-                                        .background(swatchColor)
-                                        .border(
-                                            width = if (selected) 2.5.dp else 1.dp,
-                                            color = if (selected) Color.White else Color.Transparent,
-                                            shape = CircleShape
-                                        )
-                                        .clickable { onSelectAccentColor(hex) }
-                                )
-                            }
+                        Icon(Icons.Default.Edit, "ویرایش نام", tint = TextPrimary)
+                    }
+                }
+
+                CyberStatBar(
+                    label = "پیشرفت سطح ${rank.level.fa()}",
+                    valueText = "${playerState.xp.fa()} / ${rank.nextLevelXp.fa()} XP",
+                    progress = rank.progress,
+                    color = cardAccent
+                )
+
+                // Tag Card Accent Color Swatches
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Text("رنگ نئونی کارت:", style = MaterialTheme.typography.bodySmall, color = TextSecondary)
+                    Row(horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+                        tagCardColorOptions.forEach { hex ->
+                            val swatchColor = Color(hex)
+                            val selected = playerState.tagCardAccentHex == hex
+                            Box(
+                                modifier = Modifier
+                                    .minimumInteractiveComponentSize()
+                                    .size(26.dp)
+                                    .clip(CircleShape)
+                                    .background(swatchColor)
+                                    .border(
+                                        width = if (selected) 2.5.dp else 1.dp,
+                                        color = if (selected) Color.White else Color.Transparent,
+                                        shape = CircleShape
+                                    )
+                                    .clickable { onSelectAccentColor(hex) }
+                            )
                         }
                     }
                 }
             }
         }
+    }
 
-        // Badges Selector
-        item {
+    val badgesBlock: @Composable () -> Unit = {
+        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
             Text(
                 text = "نشان‌های افتخار",
-                style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+                style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
                 color = TextPrimary
             )
-            Spacer(modifier = Modifier.height(8.dp))
-            LazyRow(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 items(BadgeCatalog.all) { badge ->
                     val unlocked = badge.id in playerState.unlockedBadges
                     val selected = badge.id == playerState.activeBadgeId
@@ -214,23 +213,25 @@ fun TagCardScreen(
                         borderColor = if (selected) badge.color else Color(0x30FFFFFF),
                         cornerRadius = 14.dp,
                         onClick = if (unlocked) { { onSelectBadge(badge.id) } } else null,
-                        modifier = Modifier.width(138.dp)
+                        modifier = Modifier.width(126.dp)
                     ) {
                         Column(
-                            modifier = Modifier.padding(12.dp),
+                            modifier = Modifier.padding(10.dp),
                             horizontalAlignment = Alignment.CenterHorizontally
                         ) {
                             Icon(
                                 imageVector = if (unlocked) Icons.Default.Badge else Icons.Default.Lock,
                                 contentDescription = badge.titleFa,
                                 tint = if (unlocked) badge.color else TextSecondary,
-                                modifier = Modifier.size(24.dp)
+                                modifier = Modifier.size(22.dp)
                             )
-                            Spacer(modifier = Modifier.height(4.dp))
+                            Spacer(modifier = Modifier.height(3.dp))
                             Text(
                                 text = badge.titleFa,
                                 style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
-                                color = if (unlocked) TextPrimary else TextSecondary
+                                color = if (unlocked) TextPrimary else TextSecondary,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
                             )
                             Text(
                                 text = if (selected) "فعال" else if (unlocked) "انتخاب" else "قفل",
@@ -242,86 +243,160 @@ fun TagCardScreen(
                 }
             }
         }
+    }
 
-        // Career Stats Grid
-        item {
+    val statsGridBlock: @Composable () -> Unit = {
+        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
             Text(
                 text = "آمار عملکرد",
-                style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+                style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
                 color = TextPrimary
             )
-            Spacer(modifier = Modifier.height(8.dp))
-            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 StatTile("مجموع حذف", careerStats.totalEliminations.fa(), NeonCyan, Modifier.weight(1f))
                 StatTile("هدشات", careerStats.totalHeadshots.fa(), TacticalRed, Modifier.weight(1f))
                 StatTile("میانگین دقت", formatPercent(careerStats.avgAccuracy), ElectricBlue, Modifier.weight(1f))
             }
-            Spacer(modifier = Modifier.height(10.dp))
-            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 StatTile("بهترین موج", careerStats.bestWave.fa(), NeonPurple, Modifier.weight(1f))
                 StatTile("بمب خنثی‌شده", careerStats.bombsDefused.fa(), NeonGreen, Modifier.weight(1f))
                 StatTile("رکورد تمرین", careerStats.practiceHighScore.fa(), NeonAmber, Modifier.weight(1f))
             }
         }
+    }
 
-        // Persian Calendar Match History
-        item {
-            Text(
-                text = "تاریخچه نبردها (تقویم شمسی)",
-                style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
-                color = TextPrimary
-            )
-        }
-
-        if (recentMatches.isEmpty()) {
-            item {
-                GlassCard(cornerRadius = 16.dp) {
+    val matchHistoryItem: @Composable (MatchRecord) -> Unit = { rec ->
+        val mode = GameMode.fromId(rec.modeId)
+        GlassCard(
+            borderColor = if (rec.victory) NeonGreen.copy(alpha = 0.45f) else TacticalRed.copy(alpha = 0.35f),
+            cornerRadius = 14.dp
+        ) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(12.dp),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
                     Text(
-                        text = "هنوز نبردی ثبت نشده است. اولین مأموریت خود را از بخش «نبرد» شروع کنید!",
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = TextSecondary,
-                        modifier = Modifier.padding(18.dp)
+                        text = "${mode.titleFa}  •  ${rec.weaponCode}",
+                        style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
+                        color = TextPrimary,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    Text(
+                        text = formatJalaliDate(rec.playedAtMillis),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = TextSecondary
+                    )
+                }
+                Column(horizontalAlignment = Alignment.End) {
+                    Text(
+                        text = "${rec.score.fa()} امتیاز",
+                        style = MaterialTheme.typography.labelLarge,
+                        color = mode.accentColor
+                    )
+                    Text(
+                        text = "دقت ${formatPercent(rec.accuracyPercent)} • ${if (rec.victory) "پیروزی" else "پایان"}",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = if (rec.victory) NeonGreen else TacticalRed
                     )
                 }
             }
-        } else {
-            items(recentMatches, key = { it.id }) { rec ->
-                val mode = GameMode.fromId(rec.modeId)
-                GlassCard(
-                    borderColor = if (rec.victory) NeonGreen.copy(alpha = 0.45f) else TacticalRed.copy(alpha = 0.35f),
-                    cornerRadius = 16.dp
+        }
+    }
+
+    BoxWithConstraints(modifier = modifier.fillMaxSize()) {
+        val isLandscape = maxWidth >= 560.dp && maxWidth > maxHeight
+        if (isLandscape) {
+            Column(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(horizontal = 14.dp, vertical = 8.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                TopResourceBar(coins = playerState.coins, level = rank.level)
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .weight(1f),
+                    horizontalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
-                    Row(
+                    Column(
                         modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(14.dp),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
+                            .weight(1.02f)
+                            .verticalScroll(rememberScrollState()),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
-                        Column(modifier = Modifier.weight(1f)) {
+                        tagCardBlock()
+                        badgesBlock()
+                    }
+                    Column(
+                        modifier = Modifier.weight(0.98f),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        statsGridBlock()
+                        Text(
+                            text = "تاریخچه نبردها (تقویم شمسی)",
+                            style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
+                            color = TextPrimary
+                        )
+                        if (recentMatches.isEmpty()) {
+                            GlassCard(cornerRadius = 14.dp) {
+                                Text(
+                                    text = "هنوز نبردی ثبت نشده است.",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = TextSecondary,
+                                    modifier = Modifier.padding(12.dp)
+                                )
+                            }
+                        } else {
+                            LazyColumn(
+                                modifier = Modifier.weight(1f),
+                                verticalArrangement = Arrangement.spacedBy(8.dp),
+                                contentPadding = PaddingValues(bottom = 12.dp)
+                            ) {
+                                items(recentMatches, key = { it.id }) { rec ->
+                                    matchHistoryItem(rec)
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        } else {
+            LazyColumn(
+                modifier = Modifier.fillMaxSize(),
+                contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 24.dp),
+                verticalArrangement = Arrangement.spacedBy(14.dp)
+            ) {
+                item { TopResourceBar(coins = playerState.coins, level = rank.level) }
+                item { tagCardBlock() }
+                item { badgesBlock() }
+                item { statsGridBlock() }
+                item {
+                    Text(
+                        text = "تاریخچه نبردها (تقویم شمسی)",
+                        style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+                        color = TextPrimary
+                    )
+                }
+                if (recentMatches.isEmpty()) {
+                    item {
+                        GlassCard(cornerRadius = 16.dp) {
                             Text(
-                                text = "${mode.titleFa}  •  ${rec.weaponCode}",
-                                style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
-                                color = TextPrimary
-                            )
-                            Text(
-                                text = formatJalaliDate(rec.playedAtMillis),
-                                style = MaterialTheme.typography.labelSmall,
-                                color = TextSecondary
+                                text = "هنوز نبردی ثبت نشده است. اولین مأموریت خود را از بخش «نبرد» شروع کنید!",
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = TextSecondary,
+                                modifier = Modifier.padding(18.dp)
                             )
                         }
-                        Column(horizontalAlignment = Alignment.End) {
-                            Text(
-                                text = "${rec.score.fa()} امتیاز",
-                                style = MaterialTheme.typography.labelLarge,
-                                color = mode.accentColor
-                            )
-                            Text(
-                                text = "دقت ${formatPercent(rec.accuracyPercent)} • ${if (rec.victory) "پیروزی" else "پایان"}",
-                                style = MaterialTheme.typography.labelSmall,
-                                color = if (rec.victory) NeonGreen else TacticalRed
-                            )
-                        }
+                    }
+                } else {
+                    items(recentMatches, key = { it.id }) { rec ->
+                        matchHistoryItem(rec)
                     }
                 }
             }
@@ -334,18 +409,20 @@ fun TagCardScreen(
             containerColor = CyberGlassStrong,
             title = { Text("ویرایش نام کارت تگ", color = TextPrimary, fontWeight = FontWeight.Bold) },
             text = {
-                OutlinedTextField(
-                    value = draftName,
-                    onValueChange = { draftName = it.take(20) },
-                    singleLine = true,
-                    label = { Text("نام نمایشی") },
-                    colors = OutlinedTextFieldDefaults.colors(
-                        focusedBorderColor = NeonCyan,
-                        focusedTextColor = TextPrimary,
-                        unfocusedTextColor = TextPrimary,
-                        focusedLabelColor = NeonCyan
+                Column(modifier = Modifier.verticalScroll(rememberScrollState())) {
+                    OutlinedTextField(
+                        value = draftName,
+                        onValueChange = { draftName = it.take(20) },
+                        singleLine = true,
+                        label = { Text("نام نمایشی") },
+                        colors = OutlinedTextFieldDefaults.colors(
+                            focusedBorderColor = NeonCyan,
+                            focusedTextColor = TextPrimary,
+                            unfocusedTextColor = TextPrimary,
+                            focusedLabelColor = NeonCyan
+                        )
                     )
-                )
+                }
             },
             confirmButton = {
                 NeonGradientButton(

@@ -232,7 +232,16 @@ data class LanUiState(
     val isReloading: Boolean = false,
     val tracerAlpha: Float = 0f,
     val hitMarkerAlpha: Float = 0f,
-    val damageFlashAlpha: Float = 0f
+    val damageFlashAlpha: Float = 0f,
+    // Temporary Multiplayer debug diagnostics (defaulted so existing callers stay unchanged)
+    val rawLocalPos: Vec3 = Vec3.ZERO,
+    val rawLocalYawDeg: Float = 0f,
+    val hasLocalTranslation: Boolean = false,
+    val lastPoseSentMs: Long = 0L,
+    val lastPoseReceivedMs: Long = 0L,
+    val lastSnapshotReceivedMs: Long = 0L,
+    val tcpConnected: Boolean = false,
+    val udpActive: Boolean = false
 ) {
     val qrPayload: String
         get() = if (room.roomCode.isBlank()) ""

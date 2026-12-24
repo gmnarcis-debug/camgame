@@ -59,7 +59,14 @@ class LanClient(
     @Volatile var localPlayerId: String = ""
         private set
     @Volatile private var sessionToken: String = ""
-    @Volatile private var lastPoseSentMs: Long = 0L
+    @Volatile var lastPoseSentMs: Long = 0L
+        private set
+    @Volatile var lastSnapshotReceivedMs: Long = 0L
+        private set
+    @Volatile var udpSnapshotReceived: Boolean = false
+        private set
+    val isTcpConnected: Boolean
+        get() = tcpSocket?.let { !it.isClosed && it.isConnected } == true
 
     fun connect(ip: String, port: Int, code: String, playerName: String, weapon: String) {
         disconnect(sendLeave = false)
@@ -168,6 +175,7 @@ class LanClient(
                         val text = String(packet.data, 0, packet.length, Charsets.UTF_8)
                         val msg = LanProtocol.parseSafe(text, LanConstants.MAX_UDP_BYTES) ?: continue
                         if (msg.optString("t") == LanProtocol.Type.BATTLE_SNAPSHOT) {
+                            udpSnapshotReceived = true
                             handleBattleSnapshot(msg)
                         }
                     } catch (_: Exception) {
@@ -278,7 +286,10 @@ class LanClient(
                 false
             }
         }
-        if (accept) onBattleUpdated(snap)
+        if (accept) {
+            lastSnapshotReceivedMs = System.currentTimeMillis()
+            onBattleUpdated(snap)
+        }
     }
 
     private fun resetBattleSeq(newMatchId: String = "") {
@@ -294,7 +305,13 @@ class LanClient(
         sendTcp(msg.toString())
     }
 
-    fun sendPose(pos: Vec3, yawDeg: Float, pitchDeg: Float, weapon: String) {
+    fun sendPose(
+        pos: Vec3,
+        yawDeg: Float,
+        pitchDeg: Float,
+        weapon: String,
+        hasPos: Boolean = true
+    ) {
         if (sessionToken.isBlank() || localPlayerId.isBlank()) return
         if (!LanProtocol.isFiniteVec3(pos) || !yawDeg.isFinite() || !pitchDeg.isFinite()) return
         val now = System.currentTimeMillis()
@@ -310,7 +327,8 @@ class LanClient(
             pos = pos,
             yawDeg = yawDeg,
             pitchDeg = pitchDeg,
-            weaponCode = weapon
+            weaponCode = weapon,
+            hasPos = hasPos
         ).toString().toByteArray(Charsets.UTF_8)
         if (!LanProtocol.isWithinUdpMtu(raw.size)) return
         val targetHost = hostIp
@@ -322,7 +340,12 @@ class LanClient(
         }
     }
 
-    fun sendFire(origin: Vec3, dir: Vec3, weapon: String) {
+    fun sendFire(
+        origin: Vec3,
+        dir: Vec3,
+        weapon: String,
+        hasOrigin: Boolean = true
+    ) {
         if (sessionToken.isBlank() || localPlayerId.isBlank()) return
         if (!LanProtocol.isFiniteVec3(origin) || !LanProtocol.isFiniteVec3(dir)) return
         val msg = LanProtocol.encodeFire(
@@ -333,7 +356,8 @@ class LanClient(
             seq = tcpSeqCounter.getAndIncrement(),
             origin = origin,
             dir = dir,
-            weaponCode = weapon
+            weaponCode = weapon,
+            hasOrigin = hasOrigin
         )
         sendTcp(msg.toString())
     }

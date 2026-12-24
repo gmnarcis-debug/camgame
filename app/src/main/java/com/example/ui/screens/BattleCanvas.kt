@@ -35,7 +35,9 @@ import com.example.game.LaserImpactFx
 import com.example.game.ParticleKind
 import com.example.game.ThrownGrenade
 import com.example.game.ar.Vec3
+import com.example.game.radar.RadarMath
 import com.example.model.ThrowableType
+import com.example.ui.components.RadarCanvasView
 import com.example.ui.theme.ElectricBlue
 import com.example.ui.theme.NeonAmber
 import com.example.ui.theme.NeonCyan
@@ -951,44 +953,18 @@ fun TacticalRadar(
     state: BattleUiState,
     modifier: Modifier = Modifier
 ) {
-    Canvas(modifier = modifier) {
-        val r = size.minDimension / 2f
-        val center = Offset(size.width / 2f, size.height / 2f)
-
-        drawCircle(color = Color(0xAA061428), radius = r, center = center)
-        drawCircle(color = NeonCyan.copy(alpha = 0.65f), radius = r, center = center, style = Stroke(2.5f))
-        drawCircle(color = ElectricBlue.copy(alpha = 0.35f), radius = r * 0.55f, center = center, style = Stroke(1.5f))
-
-        val fovHalf = 30.0 * PI / 180.0
-        val leftX = center.x - (sin(fovHalf) * r).toFloat()
-        val leftY = center.y - (cos(fovHalf) * r).toFloat()
-        val rightX = center.x + (sin(fovHalf) * r).toFloat()
-        val rightY = center.y - (cos(fovHalf) * r).toFloat()
-        val cone = Path().apply {
-            moveTo(center.x, center.y)
-            lineTo(leftX, leftY)
-            lineTo(rightX, rightY)
-            close()
-        }
-        drawPath(cone, color = NeonCyan.copy(alpha = 0.16f))
-
-        for (e in state.entities) {
-            val (dx, dy) = BattleEngine.radarDotOffset(e.yawDeg, state.yawDeg, r * 0.78f)
-            val color = when (e.kind) {
-                EntityKind.BOMB_UNIT -> NeonAmber
-                EntityKind.BOSS_OVERLORD -> if (e.bossPhase >= 3) TacticalRed else Color(0xFFFF7A18)
-                EntityKind.HEAVY_DRONE -> ElectricBlue
-                else -> TacticalRed
-            }
-            val dotR = if (e.kind == EntityKind.BOSS_OVERLORD || e.kind == EntityKind.BOMB_UNIT) 6f else 4.2f
-            drawCircle(color = color, radius = dotR, center = Offset(center.x + dx, center.y + dy))
-        }
-        // Show active thrown grenades on radar!
-        for (g in state.thrownGrenades) {
-            val gYaw = Math.toDegrees(atan2(g.localPos.x.toDouble(), -g.localPos.z.toDouble())).toFloat()
-            val (gx, gy) = BattleEngine.radarDotOffset(gYaw, state.yawDeg, r * 0.55f)
-            drawCircle(color = NeonAmber, radius = 3.5f, center = Offset(center.x + gx, center.y + gy))
-        }
-        drawCircle(color = NeonCyan, radius = 4f, center = center)
+    val report = remember(state.entities, state.thrownGrenades, state.yawDeg) {
+        RadarMath.buildSinglePlayerRadar(
+            viewerPos = Vec3.ZERO,
+            viewerYawDeg = state.yawDeg,
+            entities = state.entities,
+            grenadePositions = state.thrownGrenades.map { it.localPos },
+            maxRangeMeters = RadarMath.DEFAULT_SINGLEPLAYER_RANGE_METERS
+        )
     }
+    RadarCanvasView(
+        report = report,
+        modifier = modifier,
+        fovHalfAngleDeg = 30f
+    )
 }

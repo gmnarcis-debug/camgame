@@ -7,8 +7,8 @@ import com.google.ar.core.ArCoreApk
 import kotlinx.coroutines.delay
 
 enum class BattleRenderMode(val labelFa: String, val shortLabelFa: String) {
-    ARCORE_3D("AR سه‌بعدی واقعی (ARCore)", "AR سه‌بعدی"),
-    CAMERAX_3DOF("دوربین زاویه‌ای (CameraX)", "دوربین ۳DoF"),
+    ARCORE_3D("واقعیت افزوده سه‌بعدی", "واقعیت افزوده"),
+    CAMERAX_3DOF("دوربین زنده", "دوربین زنده"),
     VIRTUAL_ARENA("میدان مجازی سایبری", "میدان مجازی")
 }
 

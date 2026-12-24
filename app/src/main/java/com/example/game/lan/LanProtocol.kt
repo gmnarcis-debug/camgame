@@ -157,10 +157,12 @@ object LanProtocol {
         pos: Vec3,
         yawDeg: Float,
         pitchDeg: Float,
-        weaponCode: String
+        weaponCode: String,
+        hasPos: Boolean = true
     ): JSONObject = base(Type.POSE, roomId, matchId, seq).apply {
         put("pid", playerId)
         put("tok", token)
+        put("hp", hasPos)
         put("px", pos.x.toDouble())
         put("py", pos.y.toDouble())
         put("pz", pos.z.toDouble())
@@ -177,10 +179,12 @@ object LanProtocol {
         seq: Long,
         origin: Vec3,
         dir: Vec3,
-        weaponCode: String
+        weaponCode: String,
+        hasOrigin: Boolean = true
     ): JSONObject = base(Type.FIRE, roomId, matchId, seq).apply {
         put("pid", playerId)
         put("tok", token)
+        put("ho", hasOrigin)
         put("ox", origin.x.toDouble())
         put("oy", origin.y.toDouble())
         put("oz", origin.z.toDouble())
