@@ -14,7 +14,9 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -22,6 +24,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
@@ -152,26 +155,24 @@ fun SplashScreen(onFinished: () -> Unit) {
             )
         }
 
-        Column(
+        val pct = (progress.value * 100).toInt().coerceIn(0, 100)
+
+        BoxWithConstraints(
             modifier = Modifier
                 .fillMaxSize()
                 .safeDrawingPadding()
-                .padding(horizontal = 28.dp, vertical = 32.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.SpaceBetween
         ) {
-            Spacer(modifier = Modifier.height(12.dp))
+            val isLandscape = maxWidth > maxHeight
+            val radarSize = if (isLandscape) 156.dp else 180.dp
+            val emblemSize = if (isLandscape) 92.dp else 106.dp
 
-            // Centerpiece animated radar emblem
-            Column(
-                horizontalAlignment = Alignment.CenterHorizontally,
-                modifier = Modifier
-                    .alpha(logoAlpha.value)
-                    .scale(logoScale.value)
-            ) {
+            val radarEmblem: @Composable () -> Unit = {
                 Box(
                     contentAlignment = Alignment.Center,
-                    modifier = Modifier.size(180.dp)
+                    modifier = Modifier
+                        .size(radarSize)
+                        .alpha(logoAlpha.value)
+                        .scale(logoScale.value)
                 ) {
                     Canvas(modifier = Modifier.fillMaxSize()) {
                         val radius = size.minDimension / 2f
@@ -216,7 +217,7 @@ fun SplashScreen(onFinished: () -> Unit) {
 
                     Box(
                         modifier = Modifier
-                            .size(106.dp)
+                            .size(emblemSize)
                             .scale(pulse)
                             .clip(CircleShape)
                             .border(2.dp, NeonCyan.copy(alpha = 0.85f), CircleShape)
@@ -229,69 +230,125 @@ fun SplashScreen(onFinished: () -> Unit) {
                         )
                     }
                 }
-
-                Spacer(modifier = Modifier.height(26.dp))
-
-                Text(
-                    text = stringResource(R.string.app_name),
-                    style = MaterialTheme.typography.headlineLarge.copy(fontWeight = FontWeight.Bold),
-                    color = TextPrimary,
-                    textAlign = TextAlign.Center
-                )
-                Spacer(modifier = Modifier.height(6.dp))
-                Text(
-                    text = stringResource(R.string.app_tagline),
-                    style = MaterialTheme.typography.titleSmall,
-                    color = NeonCyan,
-                    textAlign = TextAlign.Center
-                )
             }
 
-            // Bottom loading indicator & developer signature
-            Column(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalAlignment = Alignment.CenterHorizontally
-            ) {
-                val pct = (progress.value * 100).toInt().coerceIn(0, 100)
-                Text(
-                    text = "در حال آماده‌سازی سنسورها و سیستم لیزر... ${toPersianDigits(pct.toString())}٪",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = TextSecondary
-                )
-                Spacer(modifier = Modifier.height(10.dp))
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(8.dp)
-                        .clip(CircleShape)
-                        .background(Color(0xFF0C2038))
-                        .border(1.dp, NeonCyan.copy(alpha = 0.4f), CircleShape)
-                ) {
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth(progress.value.coerceIn(0.02f, 1f))
-                            .height(8.dp)
-                            .clip(CircleShape)
-                            .background(
-                                Brush.horizontalGradient(
-                                    colors = listOf(ElectricBlue, NeonCyan, TacticalRed)
-                                )
-                            )
-                    )
-                }
-                Spacer(modifier = Modifier.height(18.dp))
-                Box(
-                    modifier = Modifier
-                        .clip(RoundedCornerShape(12.dp))
-                        .background(Color(0x880B1D36))
-                        .border(1.dp, ElectricBlue.copy(alpha = 0.4f), RoundedCornerShape(12.dp))
-                        .padding(horizontal = 16.dp, vertical = 7.dp)
+            val loadingFooter: @Composable (Modifier) -> Unit = { footerMod ->
+                Column(
+                    modifier = footerMod,
+                    horizontalAlignment = Alignment.CenterHorizontally
                 ) {
                     Text(
-                        text = stringResource(R.string.developer_name),
-                        style = MaterialTheme.typography.labelMedium,
-                        color = TextPrimary
+                        text = "در حال آماده‌سازی سنسورها و سیستم لیزر... ${toPersianDigits(pct.toString())}٪",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = TextSecondary,
+                        textAlign = TextAlign.Center
                     )
+                    Spacer(modifier = Modifier.height(10.dp))
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(8.dp)
+                            .clip(CircleShape)
+                            .background(Color(0xFF0C2038))
+                            .border(1.dp, NeonCyan.copy(alpha = 0.4f), CircleShape)
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth(progress.value.coerceIn(0.02f, 1f))
+                                .height(8.dp)
+                                .clip(CircleShape)
+                                .background(
+                                    Brush.horizontalGradient(
+                                        colors = listOf(ElectricBlue, NeonCyan, TacticalRed)
+                                    )
+                                )
+                        )
+                    }
+                    Spacer(modifier = Modifier.height(if (isLandscape) 12.dp else 18.dp))
+                    Box(
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(12.dp))
+                            .background(Color(0x880B1D36))
+                            .border(1.dp, ElectricBlue.copy(alpha = 0.4f), RoundedCornerShape(12.dp))
+                            .padding(horizontal = 16.dp, vertical = 7.dp)
+                    ) {
+                        Text(
+                            text = stringResource(R.string.developer_name),
+                            style = MaterialTheme.typography.labelMedium,
+                            color = TextPrimary
+                        )
+                    }
+                }
+            }
+
+            if (isLandscape) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .padding(horizontal = 36.dp, vertical = 20.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(36.dp, Alignment.CenterHorizontally)
+                ) {
+                    radarEmblem()
+                    Column(
+                        modifier = Modifier
+                            .weight(1f)
+                            .widthIn(max = 420.dp)
+                            .alpha(logoAlpha.value),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.Center
+                    ) {
+                        Text(
+                            text = stringResource(R.string.app_name),
+                            style = MaterialTheme.typography.headlineLarge.copy(fontWeight = FontWeight.Bold),
+                            color = TextPrimary,
+                            textAlign = TextAlign.Center
+                        )
+                        Spacer(modifier = Modifier.height(6.dp))
+                        Text(
+                            text = stringResource(R.string.app_tagline),
+                            style = MaterialTheme.typography.titleSmall,
+                            color = NeonCyan,
+                            textAlign = TextAlign.Center
+                        )
+                        Spacer(modifier = Modifier.height(22.dp))
+                        loadingFooter(Modifier.fillMaxWidth())
+                    }
+                }
+            } else {
+                Column(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .padding(horizontal = 28.dp, vertical = 32.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Spacer(modifier = Modifier.height(12.dp))
+
+                    Column(
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        modifier = Modifier
+                            .alpha(logoAlpha.value)
+                            .scale(logoScale.value)
+                    ) {
+                        radarEmblem()
+                        Spacer(modifier = Modifier.height(26.dp))
+                        Text(
+                            text = stringResource(R.string.app_name),
+                            style = MaterialTheme.typography.headlineLarge.copy(fontWeight = FontWeight.Bold),
+                            color = TextPrimary,
+                            textAlign = TextAlign.Center
+                        )
+                        Spacer(modifier = Modifier.height(6.dp))
+                        Text(
+                            text = stringResource(R.string.app_tagline),
+                            style = MaterialTheme.typography.titleSmall,
+                            color = NeonCyan,
+                            textAlign = TextAlign.Center
+                        )
+                    }
+
+                    loadingFooter(Modifier.fillMaxWidth())
                 }
             }
         }

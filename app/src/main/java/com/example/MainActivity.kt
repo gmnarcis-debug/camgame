@@ -1,6 +1,7 @@
 package com.example
 
 import android.app.Activity
+import android.content.pm.ActivityInfo
 import android.os.Bundle
 import android.widget.Toast
 import androidx.activity.ComponentActivity
@@ -9,10 +10,14 @@ import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.displayCutout
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBars
+import androidx.compose.foundation.layout.union
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Badge
@@ -56,12 +61,13 @@ import com.example.ui.screens.LobbyScreen
 import com.example.ui.screens.SplashScreen
 import com.example.ui.screens.SupplyDropsScreen
 import com.example.ui.screens.TagCardScreen
+import com.example.ui.screens.multiplayer.MultiplayerRootFlow
 import com.example.ui.theme.CyberNavyDeep
 import com.example.ui.theme.NeonCyan
 import com.example.ui.theme.RedLineTheme
 import com.example.ui.theme.TextSecondary
 
-private enum class AppRootScreen { SPLASH, MAIN, BATTLE }
+private enum class AppRootScreen { SPLASH, MAIN, BATTLE, MULTIPLAYER }
 
 private enum class MainTab(
     val labelRes: Int,
@@ -79,11 +85,19 @@ private enum class MainTab(
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
         enableEdgeToEdge()
         setContent {
             RedLineTheme {
                 RedLineApp()
             }
+        }
+    }
+
+    override fun onResume() {
+        super.onResume()
+        if (requestedOrientation != ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE) {
+            requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
         }
     }
 }
@@ -157,6 +171,14 @@ private fun RedLineApp(viewModel: AppViewModel = viewModel()) {
             )
         }
 
+        AppRootScreen.MULTIPLAYER -> {
+            MultiplayerRootFlow(
+                playerState = playerState,
+                soundAndHaptics = viewModel.soundAndHaptics,
+                onExitToMain = { rootScreen = AppRootScreen.MAIN }
+            )
+        }
+
         AppRootScreen.MAIN -> {
             CyberBackdrop(modifier = Modifier.fillMaxSize()) {
                 Scaffold(
@@ -166,7 +188,11 @@ private fun RedLineApp(viewModel: AppViewModel = viewModel()) {
                         NavigationBar(
                             containerColor = CyberNavyDeep.copy(alpha = 0.94f),
                             tonalElevation = 8.dp,
-                            modifier = Modifier.windowInsetsPadding(WindowInsets.navigationBars)
+                            modifier = Modifier.windowInsetsPadding(
+                                WindowInsets.navigationBars.union(
+                                    WindowInsets.displayCutout.only(WindowInsetsSides.Horizontal)
+                                )
+                            )
                         ) {
                             MainTab.entries.forEach { tab ->
                                 val selected = tab == currentTab
@@ -203,6 +229,11 @@ private fun RedLineApp(viewModel: AppViewModel = viewModel()) {
                             .fillMaxSize()
                             .padding(innerPadding)
                             .windowInsetsPadding(WindowInsets.statusBars)
+                            .windowInsetsPadding(
+                                WindowInsets.navigationBars
+                                    .union(WindowInsets.displayCutout)
+                                    .only(WindowInsetsSides.Horizontal)
+                            )
                     ) {
                         when (currentTab) {
                             MainTab.LOBBY -> LobbyScreen(
@@ -217,7 +248,8 @@ private fun RedLineApp(viewModel: AppViewModel = viewModel()) {
                                 onAcceptSafety = viewModel::acceptSafety,
                                 onOpenArmory = { currentTab = MainTab.ARMORY },
                                 onOpenAbout = { currentTab = MainTab.ABOUT },
-                                onStartBattle = { rootScreen = AppRootScreen.BATTLE }
+                                onStartBattle = { rootScreen = AppRootScreen.BATTLE },
+                                onOpenMultiplayer = { rootScreen = AppRootScreen.MULTIPLAYER }
                             )
                             MainTab.ARMORY -> ArmoryScreen(
                                 playerState = playerState,

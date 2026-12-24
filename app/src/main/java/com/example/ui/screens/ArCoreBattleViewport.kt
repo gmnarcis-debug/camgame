@@ -87,8 +87,8 @@ fun ArCoreBattleViewport(
     var lastStatusPushMs by remember { mutableStateOf(0L) }
     var pendingReset by remember { mutableStateOf(false) }
     var pendingBombPlace by remember { mutableStateOf(false) }
-    var viewWidthPx by remember { mutableIntStateOf(1080) }
-    var viewHeightPx by remember { mutableIntStateOf(1920) }
+    var viewWidthPx by remember { mutableIntStateOf(1920) }
+    var viewHeightPx by remember { mutableIntStateOf(1080) }
 
     val beamMat = remember(materialLoader, uiState.tracerColor) {
         materialLoader.createUnlitColorInstance(uiState.tracerColor)
@@ -343,7 +343,8 @@ fun ArCoreBattleViewport(
                             isLocked = isLocked,
                             mats = mats,
                             sprites = charSprites,
-                            animSec = lastFrameTimeSec
+                            animSec = lastFrameTimeSec,
+                            lowEffectsMode = uiState.lowEffectsMode
                         )
                         EntityKind.PRACTICE_TARGET -> renderPracticeTarget3D(entity, pos, faceYawDeg, isLocked, mats, lastFrameTimeSec)
                         EntityKind.BOMB_UNIT -> renderBombGeometry3D(pos, mats, uiState.isBombTargeted, uiState.bombDefuseProgress, lastFrameTimeSec)
@@ -368,6 +369,15 @@ fun ArCoreBattleViewport(
                 // Crisp laser impact spark bursts
                 for (imp in uiState.laserImpacts) {
                     renderLaserImpact3D(imp, mats)
+                }
+
+                // Limited-TTL 3D sparks, smoke puffs, debris, shield pulse & headshot stars
+                if (uiState.particles.isNotEmpty()) {
+                    renderParticles3D(
+                        particles = uiState.particles,
+                        mats = mats,
+                        lowEffectsMode = uiState.lowEffectsMode
+                    )
                 }
 
                 // Dual-layer glowing 3D laser tracer (colored halo + white-hot core)

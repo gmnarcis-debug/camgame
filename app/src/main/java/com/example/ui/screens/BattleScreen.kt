@@ -2,6 +2,11 @@ package com.example.ui.screens
 
 import android.Manifest
 import android.content.pm.PackageManager
+import android.hardware.display.DisplayManager
+import android.os.Handler
+import android.os.Looper
+import android.view.Display
+import android.view.Surface
 import android.view.ViewGroup
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -11,8 +16,15 @@ import androidx.camera.core.Preview
 import androidx.camera.lifecycle.ProcessCameraProvider
 import androidx.camera.view.PreviewView
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.animateIntAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -200,7 +212,9 @@ fun BattleScreen(
                 mode = mode,
                 primaryStats = primaryStats,
                 secondaryStats = secondaryStats,
-                evenFooting = playerState.evenFooting
+                evenFooting = playerState.evenFooting,
+                difficulty = playerState.difficulty,
+                lowEffectsMode = playerState.lowEffectsMode
             )
         }
     }
@@ -370,8 +384,13 @@ fun BattleScreen(
                                 style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
                                 color = if (uiState.mode == GameMode.BOMB_DEFUSAL && uiState.bombTimerSec <= 12) TacticalRed else NeonCyan
                             )
+                            val animatedScore by animateIntAsState(
+                                targetValue = uiState.score,
+                                animationSpec = tween(durationMillis = 320, easing = FastOutSlowInEasing),
+                                label = "hud_score"
+                            )
                             Text(
-                                text = "امتیاز ${uiState.score.fa()}  |  حذف ${uiState.eliminations.fa()}",
+                                text = "امتیاز ${animatedScore.fa()}  |  حذف ${uiState.eliminations.fa()}",
                                 style = MaterialTheme.typography.labelSmall,
                                 color = TextPrimary
                             )
@@ -432,6 +451,17 @@ fun BattleScreen(
                             Spacer(modifier = Modifier.width(4.dp))
                             Text(uiState.playerShield.fa(), style = MaterialTheme.typography.labelMedium, color = TextPrimary)
                         }
+                    }
+                    GlassCard(
+                        borderColor = uiState.difficulty.accentColor.copy(alpha = 0.65f),
+                        cornerRadius = 12.dp
+                    ) {
+                        Text(
+                            text = uiState.difficulty.titleFa,
+                            style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                            color = uiState.difficulty.accentColor,
+                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 5.dp)
+                        )
                     }
                     Spacer(modifier = Modifier.weight(1f))
                     val badgeColor = when (effectiveRenderMode) {
@@ -541,9 +571,27 @@ fun BattleScreen(
                 horizontalAlignment = Alignment.CenterHorizontally
             ) {
                 AnimatedVisibility(
-                    visible = uiState.waveBannerText != null,
-                    enter = fadeIn(),
-                    exit = fadeOut()
+                    visible = uiState.bossIntroBannerMs > 0L,
+                    enter = fadeIn() + scaleIn(initialScale = 0.84f),
+                    exit = fadeOut() + scaleOut(targetScale = 1.08f)
+                ) {
+                    GlassCard(
+                        borderColor = TacticalRed,
+                        containerColor = Color(0xDD2A0B14),
+                        cornerRadius = 16.dp
+                    ) {
+                        Text(
+                            text = "هشدار ورود باس سایبری!",
+                            style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.ExtraBold),
+                            color = TacticalRed,
+                            modifier = Modifier.padding(horizontal = 22.dp, vertical = 10.dp)
+                        )
+                    }
+                }
+                AnimatedVisibility(
+                    visible = uiState.waveBannerText != null && uiState.bossIntroBannerMs == 0L,
+                    enter = fadeIn() + slideInVertically { -it / 2 },
+                    exit = fadeOut() + slideOutVertically { -it / 2 }
                 ) {
                     GlassCard(
                         borderColor = NeonCyan,
@@ -784,13 +832,33 @@ fun BattleScreen(
                 },
                 text = {
                     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        val animFinalScore by animateIntAsState(
+                            targetValue = summary.score,
+                            animationSpec = tween(650, easing = FastOutSlowInEasing),
+                            label = "sum_score"
+                        )
+                        val animXp by animateIntAsState(
+                            targetValue = summary.xpEarned,
+                            animationSpec = tween(720, easing = FastOutSlowInEasing),
+                            label = "sum_xp"
+                        )
+                        val animCoins by animateIntAsState(
+                            targetValue = summary.coinsEarned,
+                            animationSpec = tween(780, easing = FastOutSlowInEasing),
+                            label = "sum_coins"
+                        )
                         SummaryRow("حالت نبرد", summary.mode.titleFa, NeonCyan)
-                        SummaryRow("امتیاز نهایی", summary.score.fa(), TextPrimary)
+                        SummaryRow(
+                            "درجه سختی",
+                            "${summary.difficulty.titleFa} (${summary.difficulty.rewardLabelFa})",
+                            summary.difficulty.accentColor
+                        )
+                        SummaryRow("امتیاز نهایی", animFinalScore.fa(), TextPrimary)
                         SummaryRow("تعداد حذف", summary.eliminations.fa(), TextPrimary)
                         SummaryRow("هدشات", summary.headshots.fa(), TacticalRed)
                         SummaryRow("دقت تیراندازی", formatPercent(summary.accuracyPercent), ElectricBlue)
-                        SummaryRow("پاداش XP", "+${summary.xpEarned.fa()}", NeonCyan)
-                        SummaryRow("سکه دریافتی", "+${summary.coinsEarned.fa()}", NeonAmber)
+                        SummaryRow("پاداش XP", "+${animXp.fa()}", NeonCyan)
+                        SummaryRow("سکه دریافتی", "+${animCoins.fa()}", NeonAmber)
                         Spacer(modifier = Modifier.height(6.dp))
                         val promoApp = RedlineApps.all[(summary.score + summary.eliminations) % RedlineApps.all.size]
                         RedlineCompactPromoCard(
@@ -814,7 +882,9 @@ fun BattleScreen(
                                 mode = mode,
                                 primaryStats = primaryStats,
                                 secondaryStats = secondaryStats,
-                                evenFooting = playerState.evenFooting
+                                evenFooting = playerState.evenFooting,
+                                difficulty = playerState.difficulty,
+                                lowEffectsMode = playerState.lowEffectsMode
                             )
                         }
                     ) {
@@ -1001,7 +1071,25 @@ private fun CameraLivePreview(
 
     DisposableEffect(context, lifecycleOwner, previewView) {
         var boundProvider: ProcessCameraProvider? = null
+        var previewUseCase: Preview? = null
         var disposed = false
+        val displayManager = context.getSystemService(DisplayManager::class.java)
+        val currentRotation = {
+            displayManager?.getDisplay(Display.DEFAULT_DISPLAY)?.rotation
+                ?: previewView.display?.rotation
+                ?: Surface.ROTATION_90
+        }
+        val displayListener = object : DisplayManager.DisplayListener {
+            override fun onDisplayAdded(displayId: Int) = Unit
+            override fun onDisplayRemoved(displayId: Int) = Unit
+            override fun onDisplayChanged(displayId: Int) {
+                if (displayId == Display.DEFAULT_DISPLAY) {
+                    previewUseCase?.targetRotation = currentRotation()
+                }
+            }
+        }
+        displayManager?.registerDisplayListener(displayListener, Handler(Looper.getMainLooper()))
+
         try {
             val cameraProviderFuture = ProcessCameraProvider.getInstance(context)
             cameraProviderFuture.addListener({
@@ -1009,9 +1097,13 @@ private fun CameraLivePreview(
                 try {
                     val cameraProvider = cameraProviderFuture.get()
                     boundProvider = cameraProvider
-                    val preview = Preview.Builder().build().also {
-                        it.surfaceProvider = previewView.surfaceProvider
-                    }
+                    val preview = Preview.Builder()
+                        .setTargetRotation(currentRotation())
+                        .build()
+                        .also {
+                            it.surfaceProvider = previewView.surfaceProvider
+                        }
+                    previewUseCase = preview
                     val selector = CameraSelector.DEFAULT_BACK_CAMERA
                     cameraProvider.unbindAll()
                     cameraProvider.bindToLifecycle(lifecycleOwner, selector, preview)
@@ -1024,6 +1116,7 @@ private fun CameraLivePreview(
         }
         onDispose {
             disposed = true
+            displayManager?.unregisterDisplayListener(displayListener)
             try {
                 boundProvider?.unbindAll()
             } catch (_: Exception) {}

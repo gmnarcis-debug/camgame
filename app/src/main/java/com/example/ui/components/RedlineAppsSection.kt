@@ -12,6 +12,7 @@ import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
@@ -150,7 +151,7 @@ fun RedlineAppsSection(
         modifier = modifier
             .fillMaxWidth()
             .testTag("redline_apps_section"),
-        verticalArrangement = Arrangement.spacedBy(14.dp)
+        verticalArrangement = Arrangement.spacedBy(10.dp)
     ) {
         // Section Header
         Column(
@@ -233,13 +234,41 @@ fun RedlineAppsSection(
             }
         }
 
-        // Stacked premium full-width visual showcase cards
-        apps.forEachIndexed { index, app ->
-            RedlineShowcaseCard(
-                app = app,
-                index = index,
-                onOpen = { RedlineApps.openInCafeBazaar(context, app) }
-            )
+        // Adaptive visual showcase cards: 2 columns on wide screens (>= 560.dp), 1 column on narrow phones
+        BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
+            val useTwoColumns = maxWidth >= 560.dp
+            if (useTwoColumns) {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    apps.chunked(2).forEachIndexed { rowIdx, rowApps ->
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            rowApps.forEachIndexed { colIdx, app ->
+                                RedlineShowcaseCard(
+                                    app = app,
+                                    index = rowIdx * 2 + colIdx,
+                                    onOpen = { RedlineApps.openInCafeBazaar(context, app) },
+                                    modifier = Modifier.weight(1f)
+                                )
+                            }
+                            if (rowApps.size == 1) {
+                                Spacer(modifier = Modifier.weight(1f))
+                            }
+                        }
+                    }
+                }
+            } else {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    apps.forEachIndexed { index, app ->
+                        RedlineShowcaseCard(
+                            app = app,
+                            index = index,
+                            onOpen = { RedlineApps.openInCafeBazaar(context, app) }
+                        )
+                    }
+                }
+            }
         }
 
         // Honest offline footer note
@@ -349,12 +378,12 @@ private fun RedlineShowcaseCard(
         // 1) Rich Promo Banner + Real In-App Screenshot Phone Preview
         RedlineHeroBannerArea(app = app)
 
-        // 2) Headline, Real Description, Verified Feature Chips & Large CTA Button
+        // 2) Headline, Real Description, Verified Feature Chips & Compact CTA Button
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 16.dp, vertical = 14.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp)
+                .padding(horizontal = 12.dp, vertical = 10.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
             // Catchy exclusive headline with accent bar
             Row(
@@ -363,8 +392,8 @@ private fun RedlineShowcaseCard(
             ) {
                 Box(
                     modifier = Modifier
-                        .width(3.5.dp)
-                        .height(22.dp)
+                        .width(3.dp)
+                        .height(18.dp)
                         .clip(RoundedCornerShape(4.dp))
                         .background(
                             Brush.verticalGradient(
@@ -372,15 +401,17 @@ private fun RedlineShowcaseCard(
                             )
                         )
                 )
-                Spacer(modifier = Modifier.width(8.dp))
+                Spacer(modifier = Modifier.width(7.dp))
                 Text(
                     text = app.headlineFa,
                     style = MaterialTheme.typography.titleSmall.copy(
                         fontWeight = FontWeight.Bold,
-                        fontSize = 13.5.sp,
-                        lineHeight = 20.sp
+                        fontSize = 12.5.sp,
+                        lineHeight = 18.sp
                     ),
-                    color = TextPrimary
+                    color = TextPrimary,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
                 )
             }
 
@@ -388,20 +419,22 @@ private fun RedlineShowcaseCard(
             Text(
                 text = app.descriptionFa,
                 style = MaterialTheme.typography.bodySmall.copy(
-                    fontSize = 12.sp,
-                    lineHeight = 20.sp
+                    fontSize = 11.2.sp,
+                    lineHeight = 16.5.sp
                 ),
-                color = TextSecondary
+                color = TextSecondary,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis
             )
 
-            // Verified features shown as sleek visual chips
+            // Verified features shown as compact visual chips
             if (app.featuresFa.isNotEmpty()) {
                 FlowRow(
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
-                    app.featuresFa.forEach { feature ->
+                    app.featuresFa.take(3).forEach { feature ->
                         RedlineFeaturePill(
                             text = feature,
                             accentColor = app.accentColor
@@ -410,9 +443,7 @@ private fun RedlineShowcaseCard(
                 }
             }
 
-            Spacer(modifier = Modifier.height(2.dp))
-
-            // Large polished download button
+            // Compact accessible download button (48.dp min touch target)
             RedlineDownloadCtaButton(
                 app = app,
                 onClick = onOpen
@@ -431,8 +462,8 @@ private fun RedlineHeroBannerArea(
     Box(
         modifier = Modifier
             .fillMaxWidth()
-            .height(178.dp)
-            .clip(RoundedCornerShape(topStart = 22.dp, topEnd = 22.dp))
+            .height(124.dp)
+            .clip(RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp))
             .background(
                 Brush.linearGradient(
                     colors = listOf(
@@ -492,59 +523,59 @@ private fun RedlineHeroBannerArea(
         Row(
             modifier = Modifier
                 .align(Alignment.TopStart)
-                .padding(start = 14.dp, top = 12.dp)
-                .clip(RoundedCornerShape(10.dp))
+                .padding(start = 12.dp, top = 10.dp)
+                .clip(RoundedCornerShape(8.dp))
                 .background(Color(0xB8051123))
-                .border(0.9.dp, app.accentColor.copy(alpha = 0.6f), RoundedCornerShape(10.dp))
-                .padding(horizontal = 9.dp, vertical = 4.dp),
+                .border(0.9.dp, app.accentColor.copy(alpha = 0.6f), RoundedCornerShape(8.dp))
+                .padding(horizontal = 8.dp, vertical = 3.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             Box(
                 modifier = Modifier
-                    .size(6.dp)
+                    .size(5.dp)
                     .clip(CircleShape)
                     .background(app.accentColor)
             )
-            Spacer(modifier = Modifier.width(6.dp))
+            Spacer(modifier = Modifier.width(5.dp))
             Text(
                 text = app.tagFa,
                 style = MaterialTheme.typography.labelSmall.copy(
                     fontWeight = FontWeight.Bold,
-                    fontSize = 10.sp
+                    fontSize = 9.5.sp
                 ),
                 color = app.accentColor,
                 maxLines = 1
             )
         }
 
-        // Official App Icon + Full Name anchored at bottom-start (with safe end clearance for screenshot frame)
+        // Official App Icon + Full Name anchored at bottom-start (safe end clearance for compact preview frame)
         Row(
             modifier = Modifier
                 .align(Alignment.BottomStart)
-                .padding(start = 14.dp, bottom = 14.dp, end = 108.dp),
+                .padding(start = 12.dp, bottom = 10.dp, end = 86.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             RedlineAppIconBadge(
                 app = app,
-                size = 50.dp,
-                cornerRadius = 14.dp
+                size = 42.dp,
+                cornerRadius = 12.dp
             )
-            Spacer(modifier = Modifier.width(11.dp))
-            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Spacer(modifier = Modifier.width(9.dp))
+            Column(verticalArrangement = Arrangement.spacedBy(1.dp)) {
                 Text(
                     text = app.titleFa,
                     style = MaterialTheme.typography.titleMedium.copy(
                         fontWeight = FontWeight.ExtraBold,
-                        fontSize = 16.sp
+                        fontSize = 14.5.sp
                     ),
                     color = TextPrimary,
-                    maxLines = 2,
+                    maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
                 Text(
                     text = "کافه‌بازار • رایگان",
                     style = MaterialTheme.typography.labelSmall.copy(
-                        fontSize = 10.5.sp,
+                        fontSize = 9.5.sp,
                         fontWeight = FontWeight.Medium
                     ),
                     color = app.accentColor.copy(alpha = 0.92f),
@@ -558,7 +589,7 @@ private fun RedlineHeroBannerArea(
             app = app,
             modifier = Modifier
                 .align(Alignment.CenterEnd)
-                .padding(end = 14.dp, top = 12.dp, bottom = 12.dp)
+                .padding(end = 12.dp, top = 10.dp, bottom = 10.dp)
         )
 
         // Subtle accent divider line along bottom of banner
@@ -591,8 +622,8 @@ private fun RedlineScreenshotFrame(
 
     Box(
         modifier = modifier
-            .width(84.dp)
-            .height(148.dp)
+            .width(64.dp)
+            .height(100.dp)
             .shadow(
                 elevation = 10.dp,
                 shape = frameShape,
@@ -634,7 +665,7 @@ private fun RedlineScreenshotFrame(
                 Column(
                     modifier = Modifier
                         .fillMaxSize()
-                        .padding(horizontal = 6.dp, vertical = 10.dp),
+                        .padding(horizontal = 4.dp, vertical = 6.dp),
                     horizontalAlignment = Alignment.CenterHorizontally,
                     verticalArrangement = Arrangement.Center
                 ) {
@@ -644,36 +675,36 @@ private fun RedlineScreenshotFrame(
                             contentDescription = "آیکون رسمی ${app.titleFa}",
                             contentScale = ContentScale.Fit,
                             modifier = Modifier
-                                .size(62.dp)
-                                .clip(RoundedCornerShape(14.dp))
+                                .size(46.dp)
+                                .clip(RoundedCornerShape(11.dp))
                         )
                     } else {
                         Icon(
                             imageVector = app.fallbackIcon,
                             contentDescription = app.titleFa,
                             tint = app.accentColor,
-                            modifier = Modifier.size(38.dp)
+                            modifier = Modifier.size(30.dp)
                         )
                     }
-                    Spacer(modifier = Modifier.height(8.dp))
+                    Spacer(modifier = Modifier.height(4.dp))
                     Text(
                         text = app.titleFa,
                         style = MaterialTheme.typography.labelSmall.copy(
-                            fontSize = 9.sp,
+                            fontSize = 7.5.sp,
                             fontWeight = FontWeight.Bold,
-                            lineHeight = 11.5.sp
+                            lineHeight = 9.5.sp
                         ),
                         color = TextPrimary,
                         textAlign = TextAlign.Center,
-                        maxLines = 2,
+                        maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
-                    Spacer(modifier = Modifier.height(3.dp))
+                    Spacer(modifier = Modifier.height(2.dp))
                     Box(
                         modifier = Modifier
-                            .clip(RoundedCornerShape(5.dp))
+                            .clip(RoundedCornerShape(4.dp))
                             .background(app.accentColor.copy(alpha = 0.20f))
-                            .padding(horizontal = 5.dp, vertical = 1.5.dp)
+                            .padding(horizontal = 4.dp, vertical = 1.dp)
                     ) {
                         Text(
                             text = "کافه‌بازار",
@@ -708,23 +739,23 @@ private fun RedlineFeaturePill(
 ) {
     Row(
         modifier = Modifier
-            .clip(RoundedCornerShape(10.dp))
+            .clip(RoundedCornerShape(8.dp))
             .background(accentColor.copy(alpha = 0.11f))
-            .border(0.8.dp, accentColor.copy(alpha = 0.42f), RoundedCornerShape(10.dp))
-            .padding(horizontal = 9.dp, vertical = 5.dp),
+            .border(0.8.dp, accentColor.copy(alpha = 0.42f), RoundedCornerShape(8.dp))
+            .padding(horizontal = 7.dp, vertical = 3.5.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         Icon(
             imageVector = Icons.Default.CheckCircle,
             contentDescription = null,
             tint = accentColor,
-            modifier = Modifier.size(13.dp)
+            modifier = Modifier.size(11.dp)
         )
-        Spacer(modifier = Modifier.width(5.dp))
+        Spacer(modifier = Modifier.width(4.dp))
         Text(
             text = text,
             style = MaterialTheme.typography.labelSmall.copy(
-                fontSize = 10.5.sp,
+                fontSize = 9.5.sp,
                 fontWeight = FontWeight.Medium
             ),
             color = TextPrimary.copy(alpha = 0.94f),
@@ -751,7 +782,7 @@ private fun RedlineDownloadCtaButton(
     Box(
         modifier = Modifier
             .fillMaxWidth()
-            .height(50.dp)
+            .height(48.dp)
             .graphicsLayer {
                 scaleX = scale
                 scaleY = scale
@@ -793,7 +824,7 @@ private fun RedlineDownloadCtaButton(
                 text = "دانلود رایگان از کافه‌بازار",
                 style = MaterialTheme.typography.labelLarge.copy(
                     fontWeight = FontWeight.ExtraBold,
-                    fontSize = 13.5.sp
+                    fontSize = 12.5.sp
                 ),
                 color = CyberVoid,
                 maxLines = 1,

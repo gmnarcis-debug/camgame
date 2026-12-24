@@ -12,6 +12,7 @@ import androidx.datastore.preferences.core.stringSetPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import com.example.model.ArmoryCatalog
 import com.example.model.AttachmentSlot
+import com.example.model.DifficultyLevel
 import com.example.model.WeaponId
 import com.example.model.WeaponLoadout
 import kotlinx.coroutines.flow.Flow
@@ -36,7 +37,9 @@ data class PlayerState(
     val aimSensitivity: Float = 1.0f,
     val evenFooting: Boolean = false,
     val safetyAccepted: Boolean = false,
-    val supplyDropsOpened: Int = 0
+    val supplyDropsOpened: Int = 0,
+    val difficulty: DifficultyLevel = DifficultyLevel.NORMAL,
+    val lowEffectsMode: Boolean = false
 ) {
     fun loadoutFor(weapon: WeaponId): WeaponLoadout = weaponLoadouts[weapon] ?: WeaponLoadout()
 }
@@ -60,6 +63,8 @@ class PlayerPreferencesRepository(private val context: Context) {
         val EVEN_FOOTING = booleanPreferencesKey("even_footing")
         val SAFETY_ACCEPTED = booleanPreferencesKey("safety_accepted")
         val DROPS_OPENED = intPreferencesKey("drops_opened")
+        val DIFFICULTY = stringPreferencesKey("difficulty_level")
+        val LOW_EFFECTS = booleanPreferencesKey("low_effects_mode")
         fun weaponLoadoutKey(weapon: WeaponId) = stringPreferencesKey("loadout_${weapon.id}")
     }
 
@@ -87,7 +92,9 @@ class PlayerPreferencesRepository(private val context: Context) {
             aimSensitivity = prefs[Keys.AIM_SENSITIVITY] ?: 1.0f,
             evenFooting = prefs[Keys.EVEN_FOOTING] ?: false,
             safetyAccepted = prefs[Keys.SAFETY_ACCEPTED] ?: false,
-            supplyDropsOpened = prefs[Keys.DROPS_OPENED] ?: 0
+            supplyDropsOpened = prefs[Keys.DROPS_OPENED] ?: 0,
+            difficulty = DifficultyLevel.fromId(prefs[Keys.DIFFICULTY]),
+            lowEffectsMode = prefs[Keys.LOW_EFFECTS] ?: false
         )
     }
 
@@ -114,6 +121,14 @@ class PlayerPreferencesRepository(private val context: Context) {
 
     suspend fun acceptSafety() {
         context.playerDataStore.edit { it[Keys.SAFETY_ACCEPTED] = true }
+    }
+
+    suspend fun setDifficulty(level: DifficultyLevel) {
+        context.playerDataStore.edit { it[Keys.DIFFICULTY] = level.id }
+    }
+
+    suspend fun setLowEffectsMode(enabled: Boolean) {
+        context.playerDataStore.edit { it[Keys.LOW_EFFECTS] = enabled }
     }
 
     suspend fun setActiveBadge(badgeId: String) {

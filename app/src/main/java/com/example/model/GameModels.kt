@@ -38,6 +38,86 @@ enum class GameMode(
     }
 }
 
+/**
+ * Single centralized configuration for all three game difficulty tiers.
+ * Controls real enemy HP, shield, movement speed, attack frequency, damage,
+ * mission timers, boss reinforcement, and XP/coin reward multipliers.
+ */
+enum class DifficultyLevel(
+    val id: String,
+    val titleFa: String,
+    val descFa: String,
+    val rewardLabelFa: String,
+    val accentColor: Color,
+    val enemyHpMult: Float,
+    val enemyShieldMult: Float,
+    val enemySpeedMult: Float,
+    val enemyDamageMult: Float,
+    val attackCooldownMult: Float,
+    val bombTimerSec: Int,
+    val practiceTimeSec: Int,
+    val bossPhaseShieldBonus: Int,
+    val extraHardScouts: Int,
+    val rewardMult: Float
+) {
+    EASY(
+        id = "easy",
+        titleFa = "مبتدی",
+        descFa = "آرام • مناسب یادگیری",
+        rewardLabelFa = "×۰.۸۵ پاداش",
+        accentColor = NeonGreen,
+        enemyHpMult = 0.72f,
+        enemyShieldMult = 0.55f,
+        enemySpeedMult = 0.72f,
+        enemyDamageMult = 0.65f,
+        attackCooldownMult = 1.45f,
+        bombTimerSec = 75,
+        practiceTimeSec = 75,
+        bossPhaseShieldBonus = 30,
+        extraHardScouts = 0,
+        rewardMult = 0.85f
+    ),
+    NORMAL(
+        id = "normal",
+        titleFa = "معمولی",
+        descFa = "متعادل و استاندارد",
+        rewardLabelFa = "×۱ پاداش",
+        accentColor = NeonCyan,
+        enemyHpMult = 1.0f,
+        enemyShieldMult = 1.0f,
+        enemySpeedMult = 1.0f,
+        enemyDamageMult = 1.0f,
+        attackCooldownMult = 1.0f,
+        bombTimerSec = 55,
+        practiceTimeSec = 60,
+        bossPhaseShieldBonus = 70,
+        extraHardScouts = 0,
+        rewardMult = 1.0f
+    ),
+    HARD(
+        id = "hard",
+        titleFa = "حرفه‌ای",
+        descFa = "سریع • باس سنگین‌تر",
+        rewardLabelFa = "×۱.۴۵ پاداش",
+        accentColor = TacticalRed,
+        enemyHpMult = 1.40f,
+        enemyShieldMult = 1.45f,
+        enemySpeedMult = 1.32f,
+        enemyDamageMult = 1.40f,
+        attackCooldownMult = 0.72f,
+        bombTimerSec = 42,
+        practiceTimeSec = 50,
+        bossPhaseShieldBonus = 115,
+        extraHardScouts = 1,
+        rewardMult = 1.45f
+    );
+
+    companion object {
+        fun fromId(id: String?): DifficultyLevel =
+            entries.firstOrNull { it.id == id } ?: NORMAL
+    }
+}
+
 enum class WeaponCategory(val labelFa: String) {
     PISTOL("کلت تاکتیکی"),
     SMG("مسلسل سبک"),

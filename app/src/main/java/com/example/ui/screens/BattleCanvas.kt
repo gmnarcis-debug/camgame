@@ -27,10 +27,12 @@ import kotlin.math.roundToInt
 import com.example.game.ActiveExplosion
 import com.example.game.BattleEngine
 import com.example.game.BattleEntity
+import com.example.game.BattleParticle
 import com.example.game.BattleUiState
 import com.example.game.DyingEntity
 import com.example.game.EntityKind
 import com.example.game.LaserImpactFx
+import com.example.game.ParticleKind
 import com.example.game.ThrownGrenade
 import com.example.game.ar.Vec3
 import com.example.model.ThrowableType
@@ -140,7 +142,7 @@ fun BattleWorldCanvas(
                     val key = CharacterSpriteKey.forEntity(entity)
                     val bmp = spriteBitmaps[key]
                     if (bmp != null) {
-                        drawEnemySprite2D(ex, ey, 56.dp.toPx() * scale, bmp, key, entity, isLocked, NeonCyan, litBoost, isBoss = false)
+                        drawEnemySprite2D(ex, ey, 56.dp.toPx() * scale, bmp, key, entity, isLocked, NeonCyan, litBoost, isBoss = false, lowEffects = state.lowEffectsMode)
                     } else {
                         drawDetailedDrone(ex, ey, 46.dp.toPx() * scale, NeonCyan, entity, isLocked, heavy = false, litBoost = litBoost)
                     }
@@ -149,7 +151,7 @@ fun BattleWorldCanvas(
                     val key = CharacterSpriteKey.forEntity(entity)
                     val bmp = spriteBitmaps[key]
                     if (bmp != null) {
-                        drawEnemySprite2D(ex, ey, 78.dp.toPx() * scale, bmp, key, entity, isLocked, ElectricBlue, litBoost, isBoss = false)
+                        drawEnemySprite2D(ex, ey, 78.dp.toPx() * scale, bmp, key, entity, isLocked, ElectricBlue, litBoost, isBoss = false, lowEffects = state.lowEffectsMode)
                     } else {
                         drawDetailedDrone(ex, ey, 60.dp.toPx() * scale, ElectricBlue, entity, isLocked, heavy = true, litBoost = litBoost)
                     }
@@ -158,7 +160,7 @@ fun BattleWorldCanvas(
                     val key = CharacterSpriteKey.forEntity(entity)
                     val bmp = spriteBitmaps[key]
                     if (bmp != null) {
-                        drawEnemySprite2D(ex, ey, 128.dp.toPx() * scale, bmp, key, entity, isLocked, TacticalRed, litBoost, isBoss = true)
+                        drawEnemySprite2D(ex, ey, 128.dp.toPx() * scale, bmp, key, entity, isLocked, TacticalRed, litBoost, isBoss = true, lowEffects = state.lowEffectsMode)
                     } else {
                         drawBossWarship(ex, ey, 90.dp.toPx() * scale, entity, isLocked, litBoost)
                     }
@@ -189,6 +191,11 @@ fun BattleWorldCanvas(
         for (imp in state.laserImpacts) {
             val p = projectLocalPos(imp.localPos, state.yawDeg, state.pitchDeg, fov, w, h) ?: continue
             drawLaserImpact2D(p.first, p.second, p.third * scopeScale, imp)
+        }
+
+        // Limited-TTL sparks, smoke puffs, debris shards, shield ripples & headshot stars
+        if (state.particles.isNotEmpty()) {
+            drawParticles2D(state.particles, state.yawDeg, state.pitchDeg, fov, w, h, scopeScale, state.lowEffectsMode)
         }
 
         // Layered glowing laser beam tracer
@@ -322,6 +329,51 @@ private fun DrawScope.drawCrosshairAndFlashes(
         drawLine(hmColor.copy(alpha = state.hitMarkerAlpha), Offset(cx + outer, cy + outer), Offset(cx + inner, cy + inner), 4.2f, StrokeCap.Round)
     }
 
+    // Graphic pulsing danger vignette for approaching enemies or bomb timer <= 12s
+    if (state.dangerProximityLevel > 0.1f && state.summary == null) {
+        val pulseAlpha = (state.dangerProximityLevel * 0.34f).coerceIn(0f, 0.38f)
+        drawRect(
+            brush = Brush.radialGradient(
+                colors = listOf(Color.Transparent, TacticalRed.copy(alpha = pulseAlpha)),
+                center = Offset(cx, cy),
+                radius = maxOf(w, h) * 0.62f
+            )
+        )
+    }
+
+    // Golden headshot cross-flare
+    if (state.headshotFlashAlpha > 0.02f) {
+        val a = state.headshotFlashAlpha
+        val r = 28.dp.toPx() + (1f - a) * 26.dp.toPx()
+        drawCircle(
+            color = NeonAmber.copy(alpha = a * 0.68f),
+            radius = r,
+            center = Offset(cx, cy),
+            style = Stroke(width = 4f * a + 1.5f)
+        )
+        if (!state.lowEffectsMode) {
+            drawRect(
+                brush = Brush.radialGradient(
+                    colors = listOf(Color.Transparent, NeonAmber.copy(alpha = a * 0.18f)),
+                    center = Offset(cx, cy),
+                    radius = maxOf(w, h) * 0.72f
+                )
+            )
+        }
+    }
+
+    // Combo surge glowing aura ring when player reaches combo >= 3
+    if (state.comboSurgeAlpha > 0.02f) {
+        val a = state.comboSurgeAlpha
+        val ringR = minOf(w, h) * (0.28f + (1f - a) * 0.14f)
+        drawCircle(
+            color = ElectricBlue.copy(alpha = a * 0.45f),
+            radius = ringR,
+            center = Offset(cx, cy),
+            style = Stroke(width = 5f * a + 1f)
+        )
+    }
+
     if (state.damageFlashAlpha > 0.01f) {
         drawRect(
             brush = Brush.radialGradient(
@@ -346,6 +398,40 @@ private fun DrawScope.drawCrosshairAndFlashes(
             )
         )
     }
+
+    // Victory / Defeat ambient screen FX overlay
+    val summary = state.summary
+    if (summary != null) {
+        if (summary.victory) {
+            drawRect(
+                brush = Brush.radialGradient(
+                    colors = listOf(NeonGreen.copy(alpha = 0.22f), NeonCyan.copy(alpha = 0.10f), Color.Transparent),
+                    center = Offset(cx, cy),
+                    radius = maxOf(w, h) * 0.75f
+                )
+            )
+            if (!state.lowEffectsMode) {
+                for (i in 0 until 14) {
+                    val px = (w * ((i * 73 % 100) / 100f))
+                    val py = (h * (((i * 37) % 100) / 100f))
+                    val c = when (i % 3) {
+                        0 -> NeonAmber
+                        1 -> NeonCyan
+                        else -> NeonGreen
+                    }
+                    drawCircle(color = c.copy(alpha = 0.55f), radius = (5 + (i % 4) * 2).toFloat(), center = Offset(px, py))
+                }
+            }
+        } else {
+            drawRect(
+                brush = Brush.radialGradient(
+                    colors = listOf(Color.Transparent, TacticalRed.copy(alpha = 0.36f)),
+                    center = Offset(cx, cy),
+                    radius = maxOf(w, h) * 0.68f
+                )
+            )
+        }
+    }
 }
 
 private fun DrawScope.drawEnemySprite2D(
@@ -358,30 +444,38 @@ private fun DrawScope.drawEnemySprite2D(
     isLocked: Boolean,
     accent: Color,
     litBoost: Float,
-    isBoss: Boolean
+    isBoss: Boolean,
+    lowEffects: Boolean = false
 ) {
     val flash = entity.hitFlashMs > 0L
+    val shieldPulse = entity.shieldFlashMs > 0L
+    val attackTelegraph = entity.attackFlashMs > 0L
     val stunned = entity.stunRemainingMs > 0L
     val phase = entity.bossPhase
     val rimColor = when {
         stunned -> NeonAmber
+        attackTelegraph -> TacticalRed
         isBoss && phase >= 3 -> TacticalRed
         isBoss && phase == 2 -> Color(0xFFFF7A18)
         isLocked -> TacticalRed
         else -> accent
     }
 
+    val entryScale = if (isBoss) (0.35f + 0.65f * entity.entryProgress).coerceIn(0.35f, 1.0f) else 1.0f
     val aspect = key.aspectRatio.coerceIn(0.65f, 2.35f)
     val maxWidthPx = if (isBoss) baseHeightPx * 1.45f else baseHeightPx * 1.55f
-    var drawH = baseHeightPx
+    var drawH = baseHeightPx * entryScale
     var drawW = drawH * aspect
-    if (drawW > maxWidthPx) {
-        drawW = maxWidthPx
+    if (drawW > maxWidthPx * entryScale) {
+        drawW = maxWidthPx * entryScale
         drawH = drawW / aspect
     }
     if (flash) {
         drawW *= 1.07f
         drawH *= 1.07f
+    } else if (attackTelegraph) {
+        drawW *= 1.04f
+        drawH *= 1.04f
     }
 
     val isFlying = key == CharacterSpriteKey.SCOUT_DRONE ||
@@ -389,33 +483,56 @@ private fun DrawScope.drawEnemySprite2D(
         key == CharacterSpriteKey.HEAVY_DRONE
     val bobY = if (isFlying) sin(entity.bobPhase * 2.2f) * 8f else 0f
     val cy = y + bobY
-    val tilt = if (stunned) sin(entity.bobPhase * 12f) * 8f else entity.damageTiltDeg * 0.5f
+    val bankTilt = if (isFlying) (entity.driftSpeedYaw * 0.35f).coerceIn(-8f, 8f) else 0f
+    val tilt = if (stunned) sin(entity.bobPhase * 12f) * 8f else bankTilt + entity.damageTiltDeg * 0.5f
 
     // Ground/back aura glow for readability over bright camera backgrounds
-    val glowR = maxOf(drawW, drawH) * 0.68f
-    drawCircle(
-        brush = Brush.radialGradient(
-            colors = listOf(
-                rimColor.copy(alpha = if (isBoss) 0.42f else if (isLocked) 0.34f else 0.22f),
-                Color.Transparent
+    if (!lowEffects || isBoss || isLocked) {
+        val glowR = maxOf(drawW, drawH) * 0.68f
+        drawCircle(
+            brush = Brush.radialGradient(
+                colors = listOf(
+                    rimColor.copy(alpha = if (isBoss) 0.42f else if (isLocked) 0.34f else 0.22f),
+                    Color.Transparent
+                ),
+                center = Offset(x, cy),
+                radius = glowR
             ),
+            radius = glowR,
+            center = Offset(x, cy)
+        )
+    }
+
+    // Attack telegraph red warning ring before enemy fires
+    if (attackTelegraph && !stunned) {
+        drawCircle(
+            color = TacticalRed.copy(alpha = 0.85f),
+            radius = maxOf(drawW, drawH) * 0.60f,
             center = Offset(x, cy),
-            radius = glowR
-        ),
-        radius = glowR,
-        center = Offset(x, cy)
-    )
+            style = Stroke(width = 5f)
+        )
+    }
+
+    // Shield activation / hit ripple ring
+    if (shieldPulse) {
+        drawCircle(
+            color = NeonCyan.copy(alpha = 0.9f),
+            radius = maxOf(drawW, drawH) * 0.64f,
+            center = Offset(x, cy),
+            style = Stroke(width = 6f)
+        )
+    }
 
     // Multi-phase boss orbital rings
     if (isBoss) {
         drawCircle(rimColor.copy(alpha = 0.72f), maxOf(drawW, drawH) * 0.56f, Offset(x, cy), style = Stroke(4.5f))
-        if (phase >= 2) {
+        if (phase >= 2 && !lowEffects) {
             drawCircle(Color(0xFFFF7A18).copy(alpha = 0.65f), maxOf(drawW, drawH) * 0.66f, Offset(x, cy), style = Stroke(3.2f))
         }
         if (phase >= 3) {
             drawCircle(TacticalRed.copy(alpha = 0.75f), maxOf(drawW, drawH) * 0.76f, Offset(x, cy), style = Stroke(3.8f))
         }
-    } else if (entity.shield > 0) {
+    } else if (entity.shield > 0 && !shieldPulse) {
         drawCircle(NeonCyan.copy(alpha = 0.52f), maxOf(drawW, drawH) * 0.56f, Offset(x, cy), style = Stroke(3.4f))
     }
 
@@ -760,6 +877,55 @@ private fun DrawScope.drawLaserImpact2D(x: Float, y: Float, scale: Float, imp: L
             strokeWidth = 3f,
             cap = StrokeCap.Round
         )
+    }
+}
+
+private fun DrawScope.drawParticles2D(
+    particles: List<BattleParticle>,
+    camYaw: Float,
+    camPitch: Float,
+    fov: Float,
+    w: Float,
+    h: Float,
+    scopeScale: Float,
+    lowEffects: Boolean
+) {
+    val cap = if (lowEffects) 14 else 40
+    for (pt in particles.takeLast(cap)) {
+        val p = projectLocalPos(pt.localPos, camYaw, camPitch, fov, w, h) ?: continue
+        val inv = (1f - pt.progress).coerceIn(0f, 1f)
+        val r = (pt.sizeMeters * 135f * p.third * scopeScale).coerceIn(2.5f, 44f)
+        when (pt.kind) {
+            ParticleKind.SPARK -> drawCircle(
+                color = pt.color.copy(alpha = inv),
+                radius = r * inv.coerceAtLeast(0.25f),
+                center = Offset(p.first, p.second)
+            )
+            ParticleKind.SMOKE -> drawCircle(
+                color = pt.color.copy(alpha = inv * 0.48f),
+                radius = r * (0.85f + pt.progress * 0.9f),
+                center = Offset(p.first, p.second)
+            )
+            ParticleKind.DEBRIS -> rotate(degrees = pt.ageMs * 0.5f, pivot = Offset(p.first, p.second)) {
+                drawRoundRect(
+                    color = pt.color.copy(alpha = inv),
+                    topLeft = Offset(p.first - r * 0.7f, p.second - r * 0.45f),
+                    size = Size(r * 1.4f, r * 0.9f),
+                    cornerRadius = CornerRadius(3f, 3f)
+                )
+            }
+            ParticleKind.SHIELD_PULSE -> drawCircle(
+                color = NeonCyan.copy(alpha = inv * 0.85f),
+                radius = r * (0.7f + pt.progress * 0.8f),
+                center = Offset(p.first, p.second),
+                style = Stroke(width = (3.5f * inv).coerceAtLeast(1.2f))
+            )
+            ParticleKind.GOLD_STAR -> drawCircle(
+                color = NeonAmber.copy(alpha = inv),
+                radius = r * 1.15f * inv.coerceAtLeast(0.3f),
+                center = Offset(p.first, p.second)
+            )
+        }
     }
 }
 

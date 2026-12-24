@@ -25,14 +25,18 @@ import androidx.compose.material.icons.automirrored.filled.OpenInNew
 import androidx.compose.material.icons.filled.Balance
 import androidx.compose.material.icons.filled.CrisisAlert
 import androidx.compose.material.icons.filled.GpsFixed
+import androidx.compose.material.icons.filled.Groups
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Security
 import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material.icons.filled.Shield
+import androidx.compose.material.icons.filled.Speed
 import androidx.compose.material.icons.filled.TrackChanges
 import androidx.compose.material.icons.filled.Vibration
 import androidx.compose.material.icons.filled.VolumeUp
 import androidx.compose.material.icons.filled.Warning
+import androidx.compose.material.icons.filled.Whatshot
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -47,6 +51,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -64,11 +69,14 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.R
+import com.example.data.PlayerPreferencesRepository
 import com.example.data.PlayerState
+import com.example.model.DifficultyLevel
 import com.example.model.GameMode
 import com.example.model.RankInfo
 import com.example.model.RedlineApps
 import com.example.model.WeaponComputedStats
+import kotlinx.coroutines.launch
 import com.example.ui.CareerStats
 import com.example.ui.components.GlassCard
 import com.example.ui.components.NeonGradientButton
@@ -100,9 +108,12 @@ fun LobbyScreen(
     onOpenArmory: () -> Unit,
     onOpenAbout: () -> Unit,
     onStartBattle: () -> Unit,
+    onOpenMultiplayer: (() -> Unit)? = null,
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
+    val prefsRepo = remember(context) { PlayerPreferencesRepository(context) }
+    val coroutineScope = rememberCoroutineScope()
     var showSafetyDialog by remember { mutableStateOf(false) }
     var showSettingsDialog by remember { mutableStateOf(false) }
     val rank = remember(playerState.xp) { RankInfo.fromXp(playerState.xp) }
@@ -437,10 +448,98 @@ fun LobbyScreen(
             }
         }
 
+        // Graphical 3-tier Persian RTL Difficulty Selector
+        item {
+            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Text(
+                    text = "درجه سختی نبرد",
+                    style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
+                    color = TextPrimary
+                )
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    DifficultyLevel.entries.forEach { level ->
+                        val isSelected = playerState.difficulty == level
+                        val icon = when (level) {
+                            DifficultyLevel.EASY -> Icons.Default.Shield
+                            DifficultyLevel.NORMAL -> Icons.Default.Speed
+                            DifficultyLevel.HARD -> Icons.Default.Whatshot
+                        }
+                        GlassCard(
+                            borderColor = if (isSelected) level.accentColor else Color(0x332979FF),
+                            containerColor = if (isSelected) level.accentColor.copy(alpha = 0.20f) else Color(0xAA0C1D36),
+                            cornerRadius = 14.dp,
+                            onClick = {
+                                coroutineScope.launch { prefsRepo.setDifficulty(level) }
+                            },
+                            modifier = Modifier
+                                .weight(1f)
+                                .testTag("difficulty_card_${level.id}")
+                        ) {
+                            Column(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 6.dp, vertical = 8.dp),
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                                verticalArrangement = Arrangement.spacedBy(3.dp)
+                            ) {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+                                ) {
+                                    Icon(
+                                        imageVector = icon,
+                                        contentDescription = level.titleFa,
+                                        tint = if (isSelected) level.accentColor else TextSecondary,
+                                        modifier = Modifier.size(16.dp)
+                                    )
+                                    Text(
+                                        text = level.titleFa,
+                                        style = MaterialTheme.typography.labelMedium.copy(
+                                            fontWeight = FontWeight.Bold,
+                                            fontSize = 11.5.sp
+                                        ),
+                                        color = if (isSelected) TextPrimary else TextSecondary,
+                                        maxLines = 1
+                                    )
+                                }
+                                Text(
+                                    text = level.descFa,
+                                    style = MaterialTheme.typography.labelSmall.copy(fontSize = 9.sp),
+                                    color = TextSecondary,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                    textAlign = TextAlign.Center
+                                )
+                                Box(
+                                    modifier = Modifier
+                                        .clip(RoundedCornerShape(6.dp))
+                                        .background(level.accentColor.copy(alpha = if (isSelected) 0.25f else 0.12f))
+                                        .padding(horizontal = 6.dp, vertical = 1.dp)
+                                ) {
+                                    Text(
+                                        text = level.rewardLabelFa,
+                                        style = MaterialTheme.typography.labelSmall.copy(
+                                            fontSize = 9.sp,
+                                            fontWeight = FontWeight.Bold
+                                        ),
+                                        color = level.accentColor,
+                                        maxLines = 1
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
         // Primary Launch Battle Button (always visible & accessible above our apps grid)
         item {
             NeonGradientButton(
-                text = "شروع نبرد دوربین (${selectedMode.titleFa})",
+                text = "شروع نبرد (${selectedMode.titleFa} • ${playerState.difficulty.titleFa})",
                 icon = Icons.Default.PlayArrow,
                 colors = listOf(NeonCyan, ElectricBlue),
                 onClick = {
@@ -455,6 +554,41 @@ fun LobbyScreen(
                     .height(52.dp)
                     .testTag("start_battle_button")
             )
+            if (onOpenMultiplayer != null) {
+                Spacer(modifier = Modifier.height(8.dp))
+                GlassCard(
+                    borderColor = NeonGreen.copy(alpha = 0.55f),
+                    containerColor = NeonGreen.copy(alpha = 0.12f),
+                    cornerRadius = 14.dp,
+                    onClick = onOpenMultiplayer,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(48.dp)
+                        .testTag("open_multiplayer_button")
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .padding(horizontal = 14.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.Center
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.Groups,
+                            contentDescription = "نبرد چندنفره آفلاین",
+                            tint = NeonGreen,
+                            modifier = Modifier.size(20.dp)
+                        )
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Text(
+                            text = "نبرد چندنفره آفلاین (Co-op / PvP)",
+                            style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
+                            color = TextPrimary,
+                            maxLines = 1
+                        )
+                    }
+                }
+            }
         }
 
         // Permanent 2x2 showcase of all four Redline Soft apps on Cafe Bazaar
@@ -547,6 +681,35 @@ fun LobbyScreen(
                             checked = playerState.hapticsEnabled,
                             onCheckedChange = onToggleHaptics,
                             colors = SwitchDefaults.colors(checkedThumbColor = CyberVoid, checkedTrackColor = NeonCyan)
+                        )
+                    }
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            modifier = Modifier.weight(1f)
+                        ) {
+                            Icon(Icons.Default.Speed, null, tint = NeonAmber, modifier = Modifier.size(20.dp))
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Column {
+                                Text("حالت افکت‌های سبک", color = TextPrimary, style = MaterialTheme.typography.bodyMedium)
+                                Text(
+                                    "بهینه‌تر برای گوشی‌های ضعیف‌تر",
+                                    color = TextSecondary,
+                                    style = MaterialTheme.typography.labelSmall
+                                )
+                            }
+                        }
+                        Switch(
+                            checked = playerState.lowEffectsMode,
+                            onCheckedChange = { enabled ->
+                                coroutineScope.launch { prefsRepo.setLowEffectsMode(enabled) }
+                            },
+                            modifier = Modifier.testTag("low_effects_switch"),
+                            colors = SwitchDefaults.colors(checkedThumbColor = CyberVoid, checkedTrackColor = NeonAmber)
                         )
                     }
                     Column {

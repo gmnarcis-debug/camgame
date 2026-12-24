@@ -4,10 +4,12 @@ import androidx.compose.ui.graphics.Color
 import com.example.game.ar.SpatialLaserBeam
 import com.example.game.ar.SpatialRay
 import com.example.game.ar.Vec3
+import com.example.model.DifficultyLevel
 import com.example.model.GameMode
 import com.example.model.ThrowableType
 import com.example.model.WeaponComputedStats
 import com.example.model.WeaponId
+import com.example.util.PersianUtils.fa
 import com.example.ui.theme.NeonAmber
 import com.example.ui.theme.NeonCyan
 import com.example.ui.theme.TacticalRed
@@ -52,7 +54,10 @@ data class BattleEntity(
     val hitRadiusMeters: Float = 0.42f,
     val bossPhase: Int = 1,
     val damageTiltDeg: Float = 0f,
-    val movementSeed: Float = 0f
+    val movementSeed: Float = 0f,
+    val shieldFlashMs: Long = 0L,
+    val attackFlashMs: Long = 0L,
+    val entryProgress: Float = 1f
 )
 
 data class HitPopup(
@@ -73,11 +78,14 @@ data class BattleSummary(
     val xpEarned: Int,
     val coinsEarned: Int,
     val weaponCode: String,
-    val evenFooting: Boolean
+    val evenFooting: Boolean,
+    val difficulty: DifficultyLevel = DifficultyLevel.NORMAL
 )
 
 data class BattleUiState(
     val mode: GameMode = GameMode.DRONE_WAVES,
+    val difficulty: DifficultyLevel = DifficultyLevel.NORMAL,
+    val lowEffectsMode: Boolean = false,
     val isRunning: Boolean = false,
     val isPaused: Boolean = false,
     val evenFooting: Boolean = false,
@@ -135,6 +143,11 @@ data class BattleUiState(
     val explosionLightPos: Vec3? = null,
     val explosionLightIntensity: Float = 0f,
     val explosionLightColor: Color = NeonAmber,
+    val particles: List<BattleParticle> = emptyList(),
+    val bossIntroBannerMs: Long = 0L,
+    val comboSurgeAlpha: Float = 0f,
+    val headshotFlashAlpha: Float = 0f,
+    val dangerProximityLevel: Float = 0f,
     val popups: List<HitPopup> = emptyList(),
     val summary: BattleSummary? = null
 ) {
@@ -161,12 +174,16 @@ class BattleEngine(
     private var spawnCooldownMs = 0L
     private var bombTickAccumMs = 0L
     private var summaryReported = false
+    private var activeDifficulty: DifficultyLevel = DifficultyLevel.NORMAL
+    private var activeLowEffects: Boolean = false
 
     fun startMatch(
         mode: GameMode,
         primaryStats: WeaponComputedStats,
         secondaryStats: WeaponComputedStats,
-        evenFooting: Boolean
+        evenFooting: Boolean,
+        difficulty: DifficultyLevel = DifficultyLevel.NORMAL,
+        lowEffectsMode: Boolean = false
     ) {
         nextId = 1L
         lastShotMs = 0L
@@ -176,15 +193,19 @@ class BattleEngine(
         spawnCooldownMs = 1200L
         bombTickAccumMs = 0L
         summaryReported = false
+        activeDifficulty = difficulty
+        activeLowEffects = lowEffectsMode
 
         val initialEntities = when (mode) {
-            GameMode.DRONE_WAVES -> spawnWaveEntities(1)
-            GameMode.BOMB_DEFUSAL -> buildBombScenario()
+            GameMode.DRONE_WAVES -> spawnWaveEntities(1, difficulty)
+            GameMode.BOMB_DEFUSAL -> buildBombScenario(difficulty)
             GameMode.PRACTICE_RANGE -> spawnPracticeTargets(4)
         }
 
         _state.value = BattleUiState(
             mode = mode,
+            difficulty = difficulty,
+            lowEffectsMode = lowEffectsMode,
             isRunning = true,
             isPaused = false,
             evenFooting = evenFooting,
@@ -195,13 +216,13 @@ class BattleEngine(
             secondaryAmmo = secondaryStats.magSize,
             wave = 1,
             waveBannerText = when (mode) {
-                GameMode.DRONE_WAVES -> "موج ۱ آغاز شد"
-                GameMode.BOMB_DEFUSAL -> "بمب سایبری را پیدا و خنثی کنید"
-                GameMode.PRACTICE_RANGE -> "تمرین ۶۰ ثانیه‌ای آغاز شد"
+                GameMode.DRONE_WAVES -> "موج ۱ آغاز شد • ${difficulty.titleFa}"
+                GameMode.BOMB_DEFUSAL -> "بمب سایبری را پیدا و خنثی کنید • ${difficulty.titleFa}"
+                GameMode.PRACTICE_RANGE -> "تمرین ${difficulty.practiceTimeSec.fa()} ثانیه‌ای (${difficulty.titleFa})"
             },
             waveBannerMs = 2400L,
-            timeRemainingSec = 60,
-            bombTimerSec = 55,
+            timeRemainingSec = difficulty.practiceTimeSec,
+            bombTimerSec = difficulty.bombTimerSec,
             entities = initialEntities,
             tracerColor = primaryStats.beamColor
         )
@@ -341,6 +362,10 @@ class BattleEngine(
         val newDying = s.dyingEntities.toMutableList()
         val newExplosions = s.explosions.toMutableList()
         val newImpacts = s.laserImpacts.toMutableList()
+        val newParticles = s.particles.toMutableList()
+        var headshotFlash = s.headshotFlashAlpha
+        var comboSurge = s.comboSurgeAlpha
+        var bossIntroMs = s.bossIntroBannerMs
 
         val scopeBoost = if (s.isScoped) 1.25f else 1.0f
         var primaryHitId: Long? = null
@@ -396,18 +421,22 @@ class BattleEngine(
                 val dmg = (stats.damage * mult).toInt().coerceAtLeast(1)
                 var remainingShield = e.shield
                 var remainingHp = e.hp
+                var shieldAbsorbed = false
                 if (remainingShield > 0) {
                     val absorbed = minOf(remainingShield, dmg)
+                    shieldAbsorbed = absorbed > 0
                     remainingShield -= absorbed
                     remainingHp -= (dmg - absorbed)
                 } else {
                     remainingHp -= dmg
                 }
                 newPopups.add(HitPopup(nextId++, if (isHead) "هدشات! -$dmg" else "-$dmg", isHead))
+                if (isHead) headshotFlash = 1.0f
                 if (remainingHp <= 0) {
                     newElims += 1
                     if (isHead) newHeads += 1
                     newCombo += 1
+                    if (newCombo >= 3) comboSurge = (0.45f + (newCombo - 3) * 0.14f).coerceAtMost(1.0f)
                     val basePts = when (e.kind) {
                         EntityKind.SCOUT_DRONE -> 100
                         EntityKind.HEAVY_DRONE -> 180
@@ -418,14 +447,24 @@ class BattleEngine(
                     newScore += basePts + (newCombo.coerceAtMost(8) * 15)
                     newDying.add(createDyingEntity(e, ray.direction.normalized()))
                     newExplosions.add(createEntityBurst(e, isInitialKill = true))
+                    if (e.kind == EntityKind.BOSS_OVERLORD) {
+                        addBossCascadeExplosions(e.localPos, newExplosions)
+                    }
+                    addKillParticles(e, isHead, newParticles)
                     soundAndHaptics.playExplosion()
                 } else {
                     val tilt = if (isHead) 22f else 14f
+                    if (shieldAbsorbed) {
+                        addShieldPulseParticles(e.localPos, newParticles)
+                    } else if (isHead) {
+                        addHeadshotStarParticles(e.localPos, newParticles)
+                    }
                     updatedEntities.add(
                         e.copy(
                             hp = remainingHp,
                             shield = remainingShield,
                             hitFlashMs = 175L,
+                            shieldFlashMs = if (shieldAbsorbed) 260L else e.shieldFlashMs,
                             damageTiltDeg = tilt
                         )
                     )
@@ -445,6 +484,7 @@ class BattleEngine(
                     isHeadshot = hitHead
                 )
             )
+            addImpactSparks(localHit, if (hitHead) NeonAmber else stats.beamColor, newParticles)
         }
 
         if (hitAny) soundAndHaptics.playHit(hitHead) else newCombo = 0
@@ -464,8 +504,12 @@ class BattleEngine(
                 headshots = newHeads,
                 entities = updatedEntities,
                 dyingEntities = newDying.takeLast(8),
-                explosions = newExplosions.takeLast(8),
+                explosions = newExplosions.takeLast(if (activeLowEffects) 6 else 10),
                 laserImpacts = newImpacts.takeLast(6),
+                particles = capParticles(newParticles),
+                headshotFlashAlpha = headshotFlash,
+                comboSurgeAlpha = comboSurge,
+                bossIntroBannerMs = bossIntroMs,
                 tracerAlpha = 1f,
                 tracerColor = stats.beamColor,
                 muzzleFlashAlpha = 1.0f,
@@ -509,6 +553,9 @@ class BattleEngine(
         val newDying = s.dyingEntities.toMutableList()
         val newExplosions = s.explosions.toMutableList()
         val newImpacts = s.laserImpacts.toMutableList()
+        val newParticles = s.particles.toMutableList()
+        var headshotFlash = s.headshotFlashAlpha
+        var comboSurge = s.comboSurgeAlpha
         val splash = stats.weapon.splashRadiusDeg
 
         val targetId = findBestTargetId(s.entities, s.yawDeg, s.pitchDeg, allowBomb = false)
@@ -533,8 +580,10 @@ class BattleEngine(
                 val dmg = (stats.damage * multiplier).toInt().coerceAtLeast(1)
                 var remainingShield = e.shield
                 var remainingHp = e.hp
+                var shieldAbsorbed = false
                 if (remainingShield > 0) {
                     val absorbed = minOf(remainingShield, dmg)
+                    shieldAbsorbed = absorbed > 0
                     remainingShield -= absorbed
                     remainingHp -= (dmg - absorbed)
                 } else {
@@ -547,10 +596,12 @@ class BattleEngine(
                         isHeadshot = isHead
                     )
                 )
+                if (isHead) headshotFlash = 1.0f
                 if (remainingHp <= 0) {
                     newElims += 1
                     if (isHead) newHeads += 1
                     newCombo += 1
+                    if (newCombo >= 3) comboSurge = (0.45f + (newCombo - 3) * 0.14f).coerceAtMost(1.0f)
                     val basePts = when (e.kind) {
                         EntityKind.SCOUT_DRONE -> 100
                         EntityKind.HEAVY_DRONE -> 180
@@ -561,13 +612,23 @@ class BattleEngine(
                     newScore += basePts + (newCombo.coerceAtMost(8) * 15)
                     newDying.add(createDyingEntity(e, Vec3.fromSpherical(s.yawDeg, s.pitchDeg, 1f)))
                     newExplosions.add(createEntityBurst(e, isInitialKill = true))
+                    if (e.kind == EntityKind.BOSS_OVERLORD) {
+                        addBossCascadeExplosions(e.localPos, newExplosions)
+                    }
+                    addKillParticles(e, isHead, newParticles)
                     soundAndHaptics.playExplosion()
                 } else {
+                    if (shieldAbsorbed) {
+                        addShieldPulseParticles(e.localPos, newParticles)
+                    } else if (isHead) {
+                        addHeadshotStarParticles(e.localPos, newParticles)
+                    }
                     updatedEntities.add(
                         e.copy(
                             hp = remainingHp,
                             shield = remainingShield,
                             hitFlashMs = 175L,
+                            shieldFlashMs = if (shieldAbsorbed) 260L else e.shieldFlashMs,
                             damageTiltDeg = if (isHead) 22f else 14f
                         )
                     )
@@ -580,6 +641,7 @@ class BattleEngine(
                         isHeadshot = isHead
                     )
                 )
+                addImpactSparks(e.localPos, if (isHead) NeonAmber else stats.beamColor, newParticles)
             } else {
                 updatedEntities.add(e)
             }
@@ -607,8 +669,11 @@ class BattleEngine(
                 headshots = newHeads,
                 entities = updatedEntities,
                 dyingEntities = newDying.takeLast(8),
-                explosions = newExplosions.takeLast(8),
+                explosions = newExplosions.takeLast(if (activeLowEffects) 6 else 10),
                 laserImpacts = newImpacts.takeLast(6),
+                particles = capParticles(newParticles),
+                headshotFlashAlpha = headshotFlash,
+                comboSurgeAlpha = comboSurge,
                 tracerAlpha = 1f,
                 tracerColor = stats.beamColor,
                 muzzleFlashAlpha = 1.0f,
@@ -742,6 +807,9 @@ class BattleEngine(
         var waveBannerText = s.waveBannerText
         var waveBannerMs = (s.waveBannerMs - dt).coerceAtLeast(0L)
         if (waveBannerMs == 0L) waveBannerText = null
+        var bossIntroBannerMs = (s.bossIntroBannerMs - dt).coerceAtLeast(0L)
+        val headshotFlash = (s.headshotFlashAlpha - dtSec * 3.1f).coerceAtLeast(0f)
+        val comboSurge = (s.comboSurgeAlpha - dtSec * 1.45f).coerceAtLeast(0f)
 
         val newPopups = s.popups.mapNotNull {
             val age = it.ageMs + dt
@@ -754,6 +822,26 @@ class BattleEngine(
         val activeImpacts = s.laserImpacts.mapNotNull {
             val age = it.ageMs + dt
             if (age >= it.durationMs) null else it.copy(ageMs = age)
+        }.toMutableList()
+        val activeParticles = s.particles.mapNotNull { pt ->
+            val age = pt.ageMs + dt
+            if (age >= pt.durationMs) {
+                null
+            } else {
+                val vy = when (pt.kind) {
+                    ParticleKind.DEBRIS -> pt.velocity.y - 7.8f * dtSec
+                    ParticleKind.SMOKE -> pt.velocity.y + 0.45f * dtSec
+                    ParticleKind.SPARK -> pt.velocity.y - 2.6f * dtSec
+                    ParticleKind.SHIELD_PULSE -> pt.velocity.y
+                    ParticleKind.GOLD_STAR -> pt.velocity.y + 0.6f * dtSec
+                }
+                val drag = if (pt.kind == ParticleKind.SPARK || pt.kind == ParticleKind.SMOKE) 0.96f else 0.99f
+                pt.copy(
+                    localPos = pt.localPos + Vec3(pt.velocity.x * dtSec, vy * dtSec, pt.velocity.z * dtSec),
+                    velocity = Vec3(pt.velocity.x * drag, vy, pt.velocity.z * drag),
+                    ageMs = age
+                )
+            }
         }.toMutableList()
         val activeDying = mutableListOf<DyingEntity>()
         for (d in s.dyingEntities) {
@@ -799,7 +887,7 @@ class BattleEngine(
                     bossPhase = targetPhase
                     soundAndHaptics.playBossPhaseAlert()
                     if (bossPhase == 2) {
-                        curShield = (curShield + 70).coerceAtMost(e.maxShield)
+                        curShield = (curShield + activeDifficulty.bossPhaseShieldBonus).coerceAtMost(e.maxShield)
                         waveBannerText = "باس وارد فاز ۲ شد — سپر فعال و شلیک سریع!"
                         waveBannerMs = 2400L
                     } else if (bossPhase == 3) {
@@ -851,15 +939,22 @@ class BattleEngine(
             }
 
             var nextCooldown = e.attackCooldownMs
+            var attackFlashMs = (e.attackFlashMs - dt).coerceAtLeast(0L)
+            var shieldFlashMs = (e.shieldFlashMs - dt).coerceAtLeast(0L)
+            val nextEntry = (e.entryProgress + dtSec * 0.95f).coerceAtMost(1f)
             if (!stunned && e.kind in setOf(EntityKind.SCOUT_DRONE, EntityKind.HEAVY_DRONE, EntityKind.BOSS_OVERLORD)) {
                 nextCooldown -= dt
+                if (nextCooldown in 1L..460L && attackFlashMs == 0L) {
+                    attackFlashMs = 420L
+                }
                 if (nextCooldown <= 0L) {
-                    val dmg = when (e.kind) {
+                    val baseDmg = when (e.kind) {
                         EntityKind.SCOUT_DRONE -> 5
                         EntityKind.HEAVY_DRONE -> 9
                         EntityKind.BOSS_OVERLORD -> if (bossPhase == 3) 18 else 14
                         else -> 0
                     }
+                    val dmg = (baseDmg * activeDifficulty.enemyDamageMult).toInt().coerceAtLeast(if (baseDmg > 0) 1 else 0)
                     if (shield > 0) {
                         val absorb = minOf(shield, dmg)
                         shield -= absorb
@@ -868,8 +963,9 @@ class BattleEngine(
                         hp = (hp - dmg).coerceAtLeast(0)
                     }
                     damageFlash = 0.72f
+                    attackFlashMs = 300L
                     soundAndHaptics.playDamage()
-                    nextCooldown = when (e.kind) {
+                    val baseCooldown = when (e.kind) {
                         EntityKind.SCOUT_DRONE -> 3200L
                         EntityKind.HEAVY_DRONE -> 2800L
                         EntityKind.BOSS_OVERLORD -> when (bossPhase) {
@@ -879,6 +975,7 @@ class BattleEngine(
                         }
                         else -> 3000L
                     }
+                    nextCooldown = (baseCooldown * activeDifficulty.attackCooldownMult).toLong().coerceAtLeast(850L)
                 }
             }
             val nextLocal = Vec3.fromSpherical(nextYaw, nextPitch, nextDist)
@@ -890,6 +987,9 @@ class BattleEngine(
                 attackCooldownMs = nextCooldown,
                 stunRemainingMs = (e.stunRemainingMs - dt).coerceAtLeast(0L),
                 hitFlashMs = (e.hitFlashMs - dt).coerceAtLeast(0L),
+                shieldFlashMs = shieldFlashMs,
+                attackFlashMs = attackFlashMs,
+                entryProgress = nextEntry,
                 distanceMeters = nextDist,
                 localPos = nextLocal,
                 bossPhase = bossPhase,
@@ -944,6 +1044,33 @@ class BattleEngine(
                 score += blast.scoreGain
                 eliminations += blast.elimsGain
                 activeExplosions.add(blast.explosion)
+                val burstCount = if (activeLowEffects) 3 else 8
+                repeat(burstCount) { idx ->
+                    activeParticles.add(
+                        BattleParticle(
+                            id = nextId++,
+                            kind = when {
+                                updatedG.type == ThrowableType.EMP -> ParticleKind.SHIELD_PULSE
+                                idx % 3 == 0 -> ParticleKind.SMOKE
+                                idx % 3 == 1 -> ParticleKind.DEBRIS
+                                else -> ParticleKind.SPARK
+                            },
+                            localPos = pos,
+                            velocity = Vec3(
+                                Random.nextFloat() * 5.0f - 2.5f,
+                                Random.nextFloat() * 3.4f + 0.4f,
+                                Random.nextFloat() * 5.0f - 2.5f
+                            ),
+                            color = when (updatedG.type) {
+                                ThrowableType.FRAG -> if (idx % 2 == 0) NeonAmber else Color(0xFFFF7A18)
+                                ThrowableType.FLASH -> Color.White
+                                ThrowableType.EMP -> NeonCyan
+                            },
+                            durationMs = Random.nextLong(380L, 780L),
+                            sizeMeters = if (idx % 3 == 0) 0.16f else 0.06f
+                        )
+                    )
+                }
                 expLightPos = pos
                 expLightIntensity = 1.0f
                 expLightColor = when (updatedG.type) {
@@ -1046,8 +1173,24 @@ class BattleEngine(
                 if (updatedEntities.isEmpty()) {
                     wave += 1
                     shield = (shield + 20).coerceAtMost(s.playerMaxShield)
-                    updatedEntities.addAll(spawnWaveEntities(wave))
-                    waveBannerText = if (wave % 3 == 0) "هشدار! باس سایبری موج $wave" else "موج $wave آغاز شد"
+                    val nextWave = spawnWaveEntities(wave, activeDifficulty)
+                    updatedEntities.addAll(nextWave)
+                    val spawnedBoss = nextWave.firstOrNull { it.kind == EntityKind.BOSS_OVERLORD }
+                    if (spawnedBoss != null) {
+                        bossIntroBannerMs = 2800L
+                        soundAndHaptics.playBossPhaseAlert()
+                        activeExplosions.add(
+                            ActiveExplosion(
+                                id = nextId++,
+                                type = ThrowableType.EMP,
+                                localPos = spawnedBoss.localPos,
+                                durationMs = 950L,
+                                maxRadiusMeters = 2.1f,
+                                seed = wave * 0.77f
+                            )
+                        )
+                    }
+                    waveBannerText = if (spawnedBoss != null) "هشدار! باس سایبری موج ${wave.fa()}" else "موج ${wave.fa()} آغاز شد"
                     waveBannerMs = 2600L
                 }
             }
@@ -1066,6 +1209,15 @@ class BattleEngine(
             finishedSummary = buildSummary(s.copy(score = score, eliminations = eliminations), victory = false)
         }
 
+        val closestEnemyDist = updatedEntities
+            .filter { it.kind != EntityKind.BOMB_UNIT && it.kind != EntityKind.PRACTICE_TARGET }
+            .minOfOrNull { it.distanceMeters } ?: 10f
+        val enemyDanger = ((2.65f - closestEnemyDist) / 1.1f).coerceIn(0f, 1f)
+        val bombDanger = if (s.mode == GameMode.BOMB_DEFUSAL && bombTimer in 1..12) {
+            ((13 - bombTimer) / 12f).coerceIn(0.2f, 1f)
+        } else 0f
+        val dangerProximity = maxOf(enemyDanger, bombDanger)
+
         _state.update {
             it.copy(
                 playerHp = hp,
@@ -1079,6 +1231,7 @@ class BattleEngine(
                 wave = wave,
                 waveBannerText = waveBannerText,
                 waveBannerMs = waveBannerMs,
+                bossIntroBannerMs = bossIntroBannerMs,
                 timeRemainingSec = timeRem,
                 bombTimerSec = bombTimer,
                 bombDefuseProgress = bombDefuseProgress,
@@ -1087,8 +1240,9 @@ class BattleEngine(
                 entities = updatedEntities,
                 dyingEntities = activeDying.takeLast(8),
                 thrownGrenades = survivingGrenades,
-                explosions = activeExplosions.takeLast(10),
+                explosions = activeExplosions.takeLast(if (activeLowEffects) 6 else 10),
                 laserImpacts = activeImpacts.takeLast(6),
+                particles = capParticles(activeParticles),
                 lockedEntityId = bestTargetId,
                 lockedIsHeadshot = lockedHead,
                 cooldownFragMs = (it.cooldownFragMs - dt).coerceAtLeast(0L),
@@ -1101,6 +1255,9 @@ class BattleEngine(
                 damageFlashAlpha = damageFlash,
                 empFlashAlpha = empFlash,
                 flashbangAlpha = flashbangAlpha,
+                headshotFlashAlpha = headshotFlash,
+                comboSurgeAlpha = comboSurge,
+                dangerProximityLevel = dangerProximity,
                 flashLightIntensity = nextFlashLight,
                 flashbangLightIntensity = flashbangLight,
                 explosionLightPos = expLightPos,
@@ -1250,9 +1407,153 @@ class BattleEngine(
         )
     }
 
+    private fun capParticles(list: MutableList<BattleParticle>): List<BattleParticle> {
+        val max = if (activeLowEffects) 16 else 48
+        return if (list.size <= max) list else list.takeLast(max)
+    }
+
+    private fun addImpactSparks(pos: Vec3, color: Color, out: MutableList<BattleParticle>) {
+        val count = if (activeLowEffects) 2 else 4
+        repeat(count) {
+            out.add(
+                BattleParticle(
+                    id = nextId++,
+                    kind = ParticleKind.SPARK,
+                    localPos = pos,
+                    velocity = Vec3(
+                        Random.nextFloat() * 3.4f - 1.7f,
+                        Random.nextFloat() * 2.4f - 0.5f,
+                        Random.nextFloat() * 3.4f - 1.7f
+                    ),
+                    color = color,
+                    durationMs = Random.nextLong(220L, 400L),
+                    sizeMeters = 0.042f
+                )
+            )
+        }
+    }
+
+    private fun addShieldPulseParticles(pos: Vec3, out: MutableList<BattleParticle>) {
+        val count = if (activeLowEffects) 2 else 5
+        repeat(count) {
+            val a = Random.nextFloat() * 6.283f
+            out.add(
+                BattleParticle(
+                    id = nextId++,
+                    kind = ParticleKind.SHIELD_PULSE,
+                    localPos = pos + Vec3(cos(a) * 0.25f, Random.nextFloat() * 0.2f - 0.1f, sin(a) * 0.25f),
+                    velocity = Vec3(cos(a) * 1.4f, 0.2f, sin(a) * 1.4f),
+                    color = NeonCyan,
+                    durationMs = 340L,
+                    sizeMeters = 0.065f
+                )
+            )
+        }
+    }
+
+    private fun addHeadshotStarParticles(pos: Vec3, out: MutableList<BattleParticle>) {
+        val count = if (activeLowEffects) 2 else 4
+        repeat(count) {
+            out.add(
+                BattleParticle(
+                    id = nextId++,
+                    kind = ParticleKind.GOLD_STAR,
+                    localPos = pos + Vec3(0f, 0.22f, 0f),
+                    velocity = Vec3(
+                        Random.nextFloat() * 2.0f - 1.0f,
+                        Random.nextFloat() * 1.6f + 0.6f,
+                        Random.nextFloat() * 2.0f - 1.0f
+                    ),
+                    color = NeonAmber,
+                    durationMs = 500L,
+                    sizeMeters = 0.06f
+                )
+            )
+        }
+    }
+
+    private fun addKillParticles(e: BattleEntity, isHead: Boolean, out: MutableList<BattleParticle>) {
+        val isBoss = e.kind == EntityKind.BOSS_OVERLORD
+        val sparkCount = if (activeLowEffects) 3 else if (isBoss) 14 else 7
+        val smokeCount = if (activeLowEffects) 1 else if (isBoss) 6 else 3
+        val debrisCount = if (activeLowEffects) 2 else if (isBoss) 8 else 4
+        repeat(sparkCount) {
+            out.add(
+                BattleParticle(
+                    id = nextId++,
+                    kind = ParticleKind.SPARK,
+                    localPos = e.localPos,
+                    velocity = Vec3(
+                        Random.nextFloat() * 5.2f - 2.6f,
+                        Random.nextFloat() * 3.8f - 0.6f,
+                        Random.nextFloat() * 5.2f - 2.6f
+                    ),
+                    color = if (it % 2 == 0) NeonAmber else Color(0xFFFF7A18),
+                    durationMs = Random.nextLong(320L, 620L),
+                    sizeMeters = if (isBoss) 0.075f else 0.05f
+                )
+            )
+        }
+        repeat(smokeCount) {
+            out.add(
+                BattleParticle(
+                    id = nextId++,
+                    kind = ParticleKind.SMOKE,
+                    localPos = e.localPos + Vec3(Random.nextFloat() * 0.3f - 0.15f, 0f, Random.nextFloat() * 0.3f - 0.15f),
+                    velocity = Vec3(Random.nextFloat() * 0.9f - 0.45f, 0.55f + Random.nextFloat() * 0.5f, Random.nextFloat() * 0.9f - 0.45f),
+                    color = Color(0xFF3A424E),
+                    durationMs = Random.nextLong(650L, 1050L),
+                    sizeMeters = if (isBoss) 0.24f else 0.14f
+                )
+            )
+        }
+        repeat(debrisCount) {
+            out.add(
+                BattleParticle(
+                    id = nextId++,
+                    kind = ParticleKind.DEBRIS,
+                    localPos = e.localPos,
+                    velocity = Vec3(
+                        Random.nextFloat() * 4.4f - 2.2f,
+                        Random.nextFloat() * 2.8f + 1.0f,
+                        Random.nextFloat() * 4.4f - 2.2f
+                    ),
+                    color = if (isBoss) TacticalRed else Color(0xFF1F3654),
+                    durationMs = Random.nextLong(550L, 950L),
+                    sizeMeters = if (isBoss) 0.095f else 0.06f
+                )
+            )
+        }
+        if (isHead) {
+            addHeadshotStarParticles(e.localPos, out)
+        }
+    }
+
+    private fun addBossCascadeExplosions(pos: Vec3, out: MutableList<ActiveExplosion>) {
+        val offsets = listOf(
+            Vec3(-0.48f, 0.22f, 0.18f),
+            Vec3(0.52f, -0.18f, -0.14f),
+            Vec3(0.0f, 0.46f, 0.22f)
+        )
+        offsets.forEachIndexed { idx, off ->
+            out.add(
+                ActiveExplosion(
+                    id = nextId++,
+                    type = if (idx == 2) ThrowableType.EMP else ThrowableType.FRAG,
+                    localPos = pos + off,
+                    durationMs = 820L + idx * 140L,
+                    maxRadiusMeters = 1.45f + idx * 0.28f,
+                    seed = idx * 1.9f
+                )
+            )
+        }
+    }
+
     private fun buildSummary(s: BattleUiState, victory: Boolean): BattleSummary {
-        val xp = (s.score / 5) + (s.eliminations * 15) + (if (victory) 120 else 30)
-        val coins = (s.score / 12) + (s.eliminations * 6) + (if (victory) 60 else 15)
+        val baseXp = (s.score / 5) + (s.eliminations * 15) + (if (victory) 120 else 30)
+        val baseCoins = (s.score / 12) + (s.eliminations * 6) + (if (victory) 60 else 15)
+        val xp = (baseXp * s.difficulty.rewardMult).toInt()
+        val coins = (baseCoins * s.difficulty.rewardMult).toInt()
         return BattleSummary(
             mode = s.mode,
             victory = victory,
@@ -1264,30 +1565,34 @@ class BattleEngine(
             xpEarned = xp.coerceAtLeast(25),
             coinsEarned = coins.coerceAtLeast(15),
             weaponCode = s.activeStats.weapon.code,
-            evenFooting = s.evenFooting
+            evenFooting = s.evenFooting,
+            difficulty = s.difficulty
         )
     }
 
-    private fun spawnWaveEntities(wave: Int): List<BattleEntity> {
+    private fun spawnWaveEntities(wave: Int, difficulty: DifficultyLevel = activeDifficulty): List<BattleEntity> {
         val list = mutableListOf<BattleEntity>()
-        val scoutCount = (2 + wave).coerceAtMost(7)
+        val scoutCount = (2 + wave + difficulty.extraHardScouts).coerceAtMost(8)
         val heavyCount = if (wave >= 2) (wave / 2).coerceAtMost(3) else 0
         repeat(scoutCount) { idx ->
             val yaw = SensorTracker.normalizeAngle(-70f + (idx * 55f) + Random.nextFloat() * 35f)
             val pitch = Random.nextFloat() * 20f - 4f
             val dist = 2.4f + Random.nextFloat() * 1.4f
+            val hp = ((50 + wave * 10) * difficulty.enemyHpMult).toInt().coerceAtLeast(25)
+            val speed = (9f + wave * 1.4f) * difficulty.enemySpeedMult
+            val cooldown = (Random.nextLong(2200L, 4200L) * difficulty.attackCooldownMult).toLong().coerceAtLeast(1100L)
             list.add(
                 BattleEntity(
                     id = nextId++,
                     kind = EntityKind.SCOUT_DRONE,
                     yawDeg = yaw,
                     pitchDeg = pitch,
-                    hp = 50 + wave * 10,
-                    maxHp = 50 + wave * 10,
+                    hp = hp,
+                    maxHp = hp,
                     hitRadiusDeg = 13f,
-                    driftSpeedYaw = if (idx % 2 == 0) 9f + wave * 1.4f else -(9f + wave * 1.4f),
+                    driftSpeedYaw = if (idx % 2 == 0) speed else -speed,
                     bobPhase = Random.nextFloat() * 6f,
-                    attackCooldownMs = Random.nextLong(2200L, 4200L),
+                    attackCooldownMs = cooldown,
                     distanceMeters = dist,
                     localPos = Vec3.fromSpherical(yaw, pitch, dist),
                     hitRadiusMeters = 0.36f
@@ -1298,20 +1603,24 @@ class BattleEngine(
             val yaw = SensorTracker.normalizeAngle((idx * 120f) - 40f)
             val pitch = Random.nextFloat() * 12f - 2f
             val dist = 2.8f + Random.nextFloat() * 1.2f
+            val hp = ((95 + wave * 18) * difficulty.enemyHpMult).toInt().coerceAtLeast(50)
+            val sh = ((40 + wave * 10) * difficulty.enemyShieldMult).toInt().coerceAtLeast(15)
+            val speed = 5.5f * difficulty.enemySpeedMult
+            val cooldown = (Random.nextLong(2400L, 3800L) * difficulty.attackCooldownMult).toLong().coerceAtLeast(1200L)
             list.add(
                 BattleEntity(
                     id = nextId++,
                     kind = EntityKind.HEAVY_DRONE,
                     yawDeg = yaw,
                     pitchDeg = pitch,
-                    hp = 95 + wave * 18,
-                    maxHp = 95 + wave * 18,
-                    shield = 40 + wave * 10,
-                    maxShield = 40 + wave * 10,
+                    hp = hp,
+                    maxHp = hp,
+                    shield = sh,
+                    maxShield = sh,
                     hitRadiusDeg = 15.5f,
-                    driftSpeedYaw = if (idx % 2 == 0) 5.5f else -5.5f,
+                    driftSpeedYaw = if (idx % 2 == 0) speed else -speed,
                     bobPhase = Random.nextFloat() * 6f,
-                    attackCooldownMs = Random.nextLong(2400L, 3800L),
+                    attackCooldownMs = cooldown,
                     distanceMeters = dist,
                     localPos = Vec3.fromSpherical(yaw, pitch, dist),
                     hitRadiusMeters = 0.46f
@@ -1320,30 +1629,33 @@ class BattleEngine(
         }
         if (wave % 3 == 0) {
             val dist = 3.5f
+            val hp = ((380 + wave * 65) * difficulty.enemyHpMult).toInt().coerceAtLeast(220)
+            val sh = ((160 + wave * 35) * difficulty.enemyShieldMult).toInt().coerceAtLeast(60)
             list.add(
                 BattleEntity(
                     id = nextId++,
                     kind = EntityKind.BOSS_OVERLORD,
                     yawDeg = 0f,
                     pitchDeg = 6f,
-                    hp = 380 + wave * 65,
-                    maxHp = 380 + wave * 65,
-                    shield = 160 + wave * 35,
-                    maxShield = 160 + wave * 35,
+                    hp = hp,
+                    maxHp = hp,
+                    shield = sh,
+                    maxShield = sh,
                     hitRadiusDeg = 20f,
-                    driftSpeedYaw = 6.5f,
+                    driftSpeedYaw = 6.5f * difficulty.enemySpeedMult,
                     bobPhase = 0f,
-                    attackCooldownMs = 2300L,
+                    attackCooldownMs = (2300L * difficulty.attackCooldownMult).toLong().coerceAtLeast(1200L),
                     distanceMeters = dist,
                     localPos = Vec3.fromSpherical(0f, 6f, dist),
-                    hitRadiusMeters = 0.72f
+                    hitRadiusMeters = 0.72f,
+                    entryProgress = 0f
                 )
             )
         }
         return list
     }
 
-    private fun buildBombScenario(): List<BattleEntity> {
+    private fun buildBombScenario(difficulty: DifficultyLevel = activeDifficulty): List<BattleEntity> {
         val bombYaw = if (Random.nextBoolean()) Random.nextFloat() * 50f + 35f else -(Random.nextFloat() * 50f + 35f)
         val bombDist = 2.4f
         val list = mutableListOf(
@@ -1360,6 +1672,12 @@ class BattleEngine(
                 hitRadiusMeters = 0.45f
             )
         )
+        val scoutHp1 = (60 * difficulty.enemyHpMult).toInt().coerceAtLeast(30)
+        val heavyHp = (110 * difficulty.enemyHpMult).toInt().coerceAtLeast(55)
+        val heavySh = (45 * difficulty.enemyShieldMult).toInt().coerceAtLeast(15)
+        val scoutHp2 = (55 * difficulty.enemyHpMult).toInt().coerceAtLeast(28)
+        val speed = difficulty.enemySpeedMult
+        val cdBase = difficulty.attackCooldownMult
         list.addAll(
             listOf(
                 BattleEntity(
@@ -1367,10 +1685,11 @@ class BattleEngine(
                     kind = EntityKind.SCOUT_DRONE,
                     yawDeg = SensorTracker.normalizeAngle(bombYaw - 22f),
                     pitchDeg = 6f,
-                    hp = 60,
-                    maxHp = 60,
+                    hp = scoutHp1,
+                    maxHp = scoutHp1,
                     hitRadiusDeg = 13f,
-                    driftSpeedYaw = 6f,
+                    driftSpeedYaw = 6f * speed,
+                    attackCooldownMs = (2800L * cdBase).toLong().coerceAtLeast(1100L),
                     distanceMeters = 2.6f,
                     localPos = Vec3.fromSpherical(SensorTracker.normalizeAngle(bombYaw - 22f), 6f, 2.6f),
                     hitRadiusMeters = 0.36f
@@ -1380,12 +1699,13 @@ class BattleEngine(
                     kind = EntityKind.HEAVY_DRONE,
                     yawDeg = SensorTracker.normalizeAngle(bombYaw + 20f),
                     pitchDeg = 2f,
-                    hp = 110,
-                    maxHp = 110,
-                    shield = 45,
-                    maxShield = 45,
+                    hp = heavyHp,
+                    maxHp = heavyHp,
+                    shield = heavySh,
+                    maxShield = heavySh,
                     hitRadiusDeg = 15f,
-                    driftSpeedYaw = -4.5f,
+                    driftSpeedYaw = -4.5f * speed,
+                    attackCooldownMs = (3000L * cdBase).toLong().coerceAtLeast(1200L),
                     distanceMeters = 2.9f,
                     localPos = Vec3.fromSpherical(SensorTracker.normalizeAngle(bombYaw + 20f), 2f, 2.9f),
                     hitRadiusMeters = 0.46f
@@ -1395,16 +1715,38 @@ class BattleEngine(
                     kind = EntityKind.SCOUT_DRONE,
                     yawDeg = SensorTracker.normalizeAngle(-bombYaw * 0.5f),
                     pitchDeg = 10f,
-                    hp = 55,
-                    maxHp = 55,
+                    hp = scoutHp2,
+                    maxHp = scoutHp2,
                     hitRadiusDeg = 13f,
-                    driftSpeedYaw = 8f,
+                    driftSpeedYaw = 8f * speed,
+                    attackCooldownMs = (2600L * cdBase).toLong().coerceAtLeast(1100L),
                     distanceMeters = 2.7f,
                     localPos = Vec3.fromSpherical(SensorTracker.normalizeAngle(-bombYaw * 0.5f), 10f, 2.7f),
                     hitRadiusMeters = 0.36f
                 )
             )
         )
+        if (difficulty.extraHardScouts > 0) {
+            repeat(difficulty.extraHardScouts) { idx ->
+                val y = SensorTracker.normalizeAngle(bombYaw + 46f + idx * 30f)
+                list.add(
+                    BattleEntity(
+                        id = nextId++,
+                        kind = EntityKind.SCOUT_DRONE,
+                        yawDeg = y,
+                        pitchDeg = 14f,
+                        hp = scoutHp2,
+                        maxHp = scoutHp2,
+                        hitRadiusDeg = 13f,
+                        driftSpeedYaw = -9.5f * speed,
+                        attackCooldownMs = (2400L * cdBase).toLong().coerceAtLeast(1000L),
+                        distanceMeters = 3.0f,
+                        localPos = Vec3.fromSpherical(y, 14f, 3.0f),
+                        hitRadiusMeters = 0.36f
+                    )
+                )
+            }
+        }
         return list
     }
 

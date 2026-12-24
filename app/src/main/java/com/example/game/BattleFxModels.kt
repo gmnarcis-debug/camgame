@@ -70,3 +70,29 @@ data class LaserImpactFx(
 ) {
     val progress: Float get() = (ageMs.toFloat() / durationMs.coerceAtLeast(1L)).coerceIn(0f, 1f)
 }
+
+enum class ParticleKind {
+    SPARK,
+    SMOKE,
+    DEBRIS,
+    SHIELD_PULSE,
+    GOLD_STAR
+}
+
+/**
+ * Lightweight limited-lifetime particle simulated in ArenaOriginAnchor coordinates.
+ * Automatically capped & pruned by BattleEngine; respects lowEffectsMode for weak devices.
+ */
+data class BattleParticle(
+    val id: Long,
+    val kind: ParticleKind,
+    val localPos: Vec3,
+    val velocity: Vec3,
+    val color: Color,
+    val ageMs: Long = 0L,
+    val durationMs: Long = 450L,
+    val sizeMeters: Float = 0.055f
+) {
+    val progress: Float get() = (ageMs.toFloat() / durationMs.coerceAtLeast(1L)).coerceIn(0f, 1f)
+}
+
